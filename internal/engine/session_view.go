@@ -94,7 +94,12 @@ func (e *Engine) principalPayload(pr *principal, mac, ip string, now time.Time) 
                                 used += g.LocalConsumed + g.OtherConsumed
                         }
                         p.ConsumedBytes = b2s(used)
-                        p.EligibleRemainingBytes = b2s(remaining)
+                        if GrantsHaveUnlimited(grants) {
+                                p.Unlimited = true
+                                p.EligibleRemainingBytes = "0"
+                        } else {
+                                p.EligibleRemainingBytes = b2s(remaining)
+                        }
                         if !earliest.IsZero() {
                                 p.ExpiresAt = rfc3339(earliest)
                         }
@@ -202,7 +207,7 @@ func (e *Engine) accountOnlyPayload(pr *principal, mac, ip string, now time.Time
                 }
         } else {
                 for _, g := range shown {
-                        if g.ExpiresAt <= now.Unix() {
+                        if g.ExpiresAt > 0 && g.ExpiresAt <= now.Unix() {
                                 p.ConsumedBytes = b2s(g.LocalConsumed + g.OtherConsumed)
                                 p.TimeWindowStart = rfc3339(time.Unix(g.StartsAt, 0))
                                 deadline := time.Unix(g.ExpiresAt, 0)

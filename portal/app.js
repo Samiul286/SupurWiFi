@@ -245,7 +245,8 @@
 
       var future = grant.starts_at && Date.parse(grant.starts_at) > Date.parse(session.server_time);
       var expired = grant.expires_at && Date.parse(grant.expires_at) <= Date.parse(session.server_time);
-      var isEmpty = Number(grant.remaining_bytes) <= 0;
+      var isUnlimited = Number(grant.limit_bytes) <= 0;
+      var isEmpty = !isUnlimited && Number(grant.remaining_bytes) <= 0;
       if (future || expired || isEmpty) card.className += ' quota-muted';
 
       var pill = document.createElement('span');
@@ -265,17 +266,17 @@
       var balances=document.createElement('div');balances.className='package-balances';
       var dataBox=document.createElement('div');dataBox.className='package-balance package-data';
       var quotaLimit=Number(grant.limit_bytes),quotaRemaining=Number(grant.remaining_bytes);
-      var dataPct=isFinite(quotaLimit)&&quotaLimit>0&&isFinite(quotaRemaining)?Math.min(100,Math.max(0,Math.round(quotaRemaining/quotaLimit*100))):null;
+      var dataPct=isUnlimited?100:(isFinite(quotaLimit)&&quotaLimit>0&&isFinite(quotaRemaining)?Math.min(100,Math.max(0,Math.round(quotaRemaining/quotaLimit*100))):null);
       dataBox.appendChild(packageGauge(dataPct,'package-data-percent'));
       var dataLabel=document.createElement('span');dataLabel.className='package-balance-label';dataLabel.textContent=t('data_left');dataBox.appendChild(dataLabel);
-      var dataValue=document.createElement('strong');dataValue.className='package-balance-value';writeAmount(dataValue,bytes(grant.remaining_bytes));dataBox.appendChild(dataValue);balances.appendChild(dataBox);
+      var dataValue=document.createElement('strong');dataValue.className='package-balance-value';writeAmount(dataValue,isUnlimited?t('unlimited'):bytes(grant.remaining_bytes));dataBox.appendChild(dataValue);balances.appendChild(dataBox);
       var timeBox=document.createElement('div');timeBox.className='package-balance package-time';
       var begin=Date.parse(grant.starts_at),end=Date.parse(grant.expires_at),now=Date.parse(session.server_time);
       var timePct=isFinite(begin)&&isFinite(end)&&isFinite(now)&&end>begin?Math.min(100,Math.max(0,Math.ceil((end-now)/(end-begin)*100))):null;
       timeBox.appendChild(packageGauge(timePct,'package-time-percent'));
       var timeMeta=document.createElement('div');timeMeta.className='package-time-meta';
       var timeLabel=document.createElement('span');timeLabel.className='package-balance-label';timeLabel.textContent=t('time_left');timeMeta.appendChild(timeLabel);
-      var timeValue=document.createElement('strong');timeValue.className='package-balance-value';timeValue.textContent=remainingTime({expires_at:grant.expires_at,server_time:session.server_time}).replace(' · ',' / ');timeMeta.appendChild(timeValue);timeBox.appendChild(timeMeta);balances.appendChild(timeBox);card.appendChild(balances);
+      var timeValue=document.createElement('strong');timeValue.className='package-balance-value';timeValue.textContent=grant.expires_at?remainingTime({expires_at:grant.expires_at,server_time:session.server_time}).replace(' · ',' / '):t('unlimited');timeMeta.appendChild(timeValue);timeBox.appendChild(timeMeta);balances.appendChild(timeBox);card.appendChild(balances);
       var datesRow = document.createElement('div'); datesRow.className = 'package-dates-row is-hidden';
       if (grant.starts_at) {
         var startCell = document.createElement('div'); startCell.className = 'pkg-date-cell';
@@ -283,10 +284,10 @@
         datesRow.appendChild(startCell);
       }
       var expCell = document.createElement('div'); expCell.className = 'pkg-date-cell';
-      expCell.innerHTML = '<span class="date-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span><div class="date-text"><span class="date-lbl">' + t('expires') + '</span><strong class="date-val">' + date(grant.expires_at) + '</strong></div>';
+      expCell.innerHTML = '<span class="date-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span><div class="date-text"><span class="date-lbl">' + t('expires') + '</span><strong class="date-val">' + (grant.expires_at ? date(grant.expires_at) : t('unlimited')) + '</strong></div>';
       datesRow.appendChild(expCell);
       
-      appendDetail(datesRow,t('total_label'),bytes(grant.limit_bytes));
+      appendDetail(datesRow,t('total_label'),isUnlimited?t('unlimited'):bytes(grant.limit_bytes));
       var limits=document.createElement('div');limits.className='package-service-limits';
       var limitsTitle=document.createElement('h3');limitsTitle.textContent=t('current_service_limits');limits.appendChild(limitsTitle);
       if(session.download_bps!==undefined)appendDetail(limits,t('speed_down'),speed(session.download_bps));
@@ -359,9 +360,9 @@
       var topRate=Math.max(1,Number(session.download_bps)||0,Number(session.upload_bps)||0);
       byID('speed-down-arc').setAttribute('stroke-dasharray',(Math.max(0,Number(session.download_bps)||0)/topRate*100)+' 100');
       byID('speed-up-arc').setAttribute('stroke-dasharray',(Math.max(0,Number(session.upload_bps)||0)/topRate*100)+' 100');
-      writeAmount(byID('si-rem'), bytes(session.eligible_remaining_bytes));
+      writeAmount(byID('si-rem'), session.unlimited ? t('unlimited') : bytes(session.eligible_remaining_bytes));
       writeExpiry(byID('si-expiry'),session.expires_at);
-      var timeElement=byID('si-time-left');timeElement.textContent='';each(remainingTime(session).split(' · '),function(part){var line=document.createElement('span');line.className='time-part';var pair=part.split(' ');var digit=document.createElement('span');digit.className='amount-number';digit.textContent=pair.shift();line.appendChild(digit);var unit=document.createElement('span');unit.className='time-unit';unit.textContent=' '+pair.join(' ');line.appendChild(unit);timeElement.appendChild(line);});
+      var timeElement=byID('si-time-left');timeElement.textContent='';if(!session.expires_at){timeElement.textContent=t('unlimited');}else{each(remainingTime(session).split(' · '),function(part){var line=document.createElement('span');line.className='time-part';var pair=part.split(' ');var digit=document.createElement('span');digit.className='amount-number';digit.textContent=pair.shift();line.appendChild(digit);var unit=document.createElement('span');unit.className='time-unit';unit.textContent=' '+pair.join(' ');line.appendChild(unit);timeElement.appendChild(line);});}
       writeAmount(byID('si-today'), bytes(session.today_consumed_bytes));
       writeAmount(byID('si-yesterday'), bytes(session.previous_day_consumed_bytes));
       var topDaily=Math.max(1,Number(session.today_consumed_bytes)||0,Number(session.previous_day_consumed_bytes)||0);
@@ -369,18 +370,19 @@
       byID('daily-yesterday-fill').setAttribute('stroke-dasharray',(Math.max(0,Number(session.previous_day_consumed_bytes)||0)/topDaily*100)+' 100');
       var scheduleLine = scheduleText(session.schedule); text('si-schedule', scheduleLine || '—'); visible('schedule-row', !!scheduleLine);
 
+      var isUnlim = !!session.unlimited;
       var usedNum = Number(session.consumed_bytes) || 0;
       var remNum = Number(session.eligible_remaining_bytes) || 0;
       var totNum = usedNum + remNum;
-      var pctRem = totNum > 0 ? Math.round((remNum / totNum) * 100) : 0;
+      var pctRem = isUnlim ? 100 : (totNum > 0 ? Math.round((remNum / totNum) * 100) : 0);
       if (pctRem < 0) pctRem = 0;
       if (pctRem > 100) pctRem = 100;
       var heroTotEl = byID('hero-total-lbl');
-      if (heroTotEl) writeAmount(heroTotEl,totNum > 0 ? bytes(totNum) : '—');
+      if (heroTotEl) writeAmount(heroTotEl, isUnlim ? t('unlimited') : (totNum > 0 ? bytes(totNum) : '—'));
 
       byID('quota-gauge-fill').parentNode.parentNode.setAttribute('data-remaining-level',remainingLevel(pctRem));
       var heroUsedEl=byID('hero-used-lbl');if(heroUsedEl)writeAmount(heroUsedEl,bytes(usedNum));
-      var pctUsed=totNum>0?100-pctRem:0;text('used-gauge-value',pctUsed+'%');var usedGauge=byID('used-gauge-fill');if(usedGauge)usedGauge.setAttribute('stroke-dasharray',(pctUsed*1.0053)+' 100.53');
+      var pctUsed=isUnlim?0:(totNum>0?100-pctRem:0);text('used-gauge-value',isUnlim?'∞':(pctUsed+'%'));var usedGauge=byID('used-gauge-fill');if(usedGauge)usedGauge.setAttribute('stroke-dasharray',(pctUsed*1.0053)+' 100.53');
       var quotaGauge=byID('quota-gauge-fill');if(quotaGauge)quotaGauge.setAttribute('stroke-dasharray',(pctRem*1.0053)+' 100.53');
       var timeStart=Date.parse(session.time_window_start),timeEnd=Date.parse(session.time_window_end),timeNow=Date.parse(session.server_time);
       var timePercent=isFinite(timeStart)&&isFinite(timeEnd)&&isFinite(timeNow)&&timeEnd>timeStart?Math.max(0,Math.min(100,Math.round((timeEnd-timeNow)/(timeEnd-timeStart)*100))):null;
@@ -389,7 +391,7 @@
       var timeGauge=byID('time-gauge-fill');if(timeGauge)timeGauge.setAttribute('stroke-dasharray',timePercent===null?'0 100.53':(timePercent*1.0053)+' 100.53');
       var balanceWarnings=[];
       if(readOnlyCustomer){balanceWarnings.push(t('quota_ended_badge'));}
-      else{if(totNum>0&&pctRem<=15)balanceWarnings.push(t('balance_low'));if(timePercent!==null&&timePercent<=15)balanceWarnings.push(t('validity_low'));var closesAt=Date.parse(session.schedule_closes_at);if(isFinite(closesAt)&&isFinite(timeNow)&&closesAt-timeNow<=30*60000)balanceWarnings.push(t('schedule_closing')+' '+date(session.schedule_closes_at));}
+      else{if(!isUnlim&&totNum>0&&pctRem<=15)balanceWarnings.push(t('balance_low'));if(timePercent!==null&&timePercent<=15)balanceWarnings.push(t('validity_low'));var closesAt=Date.parse(session.schedule_closes_at);if(isFinite(closesAt)&&isFinite(timeNow)&&closesAt-timeNow<=30*60000)balanceWarnings.push(t('schedule_closing')+' '+date(session.schedule_closes_at));}
       text('balance-alert',balanceWarnings.join(' · '));visible('balance-alert',balanceWarnings.length>0);
     }
     if (session) {

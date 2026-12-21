@@ -260,9 +260,10 @@ func (s *Store) scanGrant(row interface{ Scan(...any) error }) (*Grant, error) {
 }
 
 // ActiveGrants returns in-window grants of a customer, oldest first.
+// An expires_at of 0 means no time limit.
 func (s *Store) ActiveGrants(customerID string, now time.Time) ([]*Grant, error) {
         rows, err := s.Core.Query(`select `+grantCols+` from quota_grant
-                where customer_id = ? and deleted = 0 and active = 1 and starts_at <= ? and expires_at > ? order by starts_at`, customerID, now.Unix(), now.Unix())
+                where customer_id = ? and deleted = 0 and active = 1 and starts_at <= ? and (expires_at = 0 or expires_at > ?) order by starts_at`, customerID, now.Unix(), now.Unix())
         if err != nil {
                 return nil, err
         }
@@ -302,14 +303,35 @@ func (s *Store) GrantByID(id string) (*Grant, error) {
 }
 
 // CreateGrant adds a balance (starts now, expires days later, optional price).
+// A limitBytes of 0 creates an unlimited-data grant for the validity window.
 func (s *Store) CreateGrant(customerID string, limitBytes int64, days, priceMinor int, now time.Time) (string, error) {
         if days <= 0 {
                 return "", errors.New("invalid_duration")
         }
+        return s.createGrantAt(customerID, limitBytes, now.AddDate(0, 0, days).Unix(), priceMinor, now)
+}
+
+// CreateGrantDuration adds a balance lasting durationSeconds from now.
+// A durationSeconds of 0 means no time limit (expires_at = 0).
+func (s *Store) CreateGrantDuration(customerID string, limitBytes, durationSeconds int64, priceMinor int, now time.Time) (string, error) {
+        if durationSeconds < 0 {
+                return "", errors.New("invalid_duration")
+        }
+        var exp int64
+        if durationSeconds > 0 {
+                exp = now.Unix() + durationSeconds
+        }
+        return s.createGrantAt(customerID, limitBytes, exp, priceMinor, now)
+}
+
+func (s *Store) createGrantAt(customerID string, limitBytes, expiresAt int64, priceMinor int, now time.Time) (string, error) {
+        if limitBytes < 0 {
+                return "", errors.New("invalid_limit")
+        }
         id := UUID()
         _, err := s.Core.Exec(`insert into quota_grant(id, customer_id, limit_bytes, starts_at, expires_at, active, deleted, rev,
                 local_consumed, others_consumed, usage_dirty, price_minor) values (?, ?, ?, ?, ?, 1, 0, 0, 0, 0, 0, ?)`,
-                id, customerID, limitBytes, now.Unix(), now.AddDate(0, 0, days).Unix(), priceMinor)
+                id, customerID, limitBytes, now.Unix(), expiresAt, priceMinor)
         return id, err
 }
 
@@ -326,6 +348,7 @@ func (s *Store) SetGrantActive(id string, active bool) error {
 }
 
 // GrantAddUsage consumes bytes from the oldest active grant first.
+// Unlimited grants (limit_bytes == 0) still accumulate local_consumed for stats.
 func (s *Store) GrantAddUsage(customerID string, bytes int64, now time.Time) error {
         if bytes <= 0 {
                 return nil
@@ -337,6 +360,12 @@ func (s *Store) GrantAddUsage(customerID string, bytes int64, now time.Time) err
         remaining := bytes
         for _, g := range grants {
                 if remaining <= 0 {
+                        break
+                }
+                if g.LimitBytes <= 0 {
+                        if _, err := s.Core.Exec(`update quota_grant set local_consumed = local_consumed + ?, usage_dirty = 1 where id = ?`, remaining, g.ID); err != nil {
+                                return err
+                        }
                         break
                 }
                 free := g.LimitBytes - g.LocalConsumed - g.OtherConsumed

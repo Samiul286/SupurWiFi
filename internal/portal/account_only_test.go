@@ -515,3 +515,151 @@ func TestDualBoundVoucherDoesNotSeeCustomerReadOnlyNotice(t *testing.T) {
 		t.Fatalf("expected stale customer account view invalidated by newer voucher session")
 	}
 }
+
+func TestUnlimitedCustomerGrantFlow(t *testing.T) {
+	srv, _ := newTestServer(t)
+	st := srv.Engine.Store
+	now := srv.Engine.Now()
+	addr := "127.0.0.1:40006"
+
+	custID := seedCustomer(t, st, "unlimcust", "Pass12345", 2)
+	// Negative limit must be rejected.
+	if _, err := st.CreateGrant(custID, -100, 30, 0, now); err == nil {
+		t.Fatal("expected negative limit_bytes rejected")
+	}
+
+	// Without any grant -> enters read-only view.
+	_, resp := doJSON(t, srv, addr, http.MethodPost, "/api/login", map[string]any{
+		"kind": "customer", "username": "unlimcust", "password": "Pass12345", "request_id": "u1",
+	})
+	if resp["read_only"] != true {
+		t.Fatalf("expected read_only before unlimited grant, got %v", resp)
+	}
+
+	// Add an unlimited grant (limit_bytes = 0) -> clears read-only view.
+	gid, err := st.CreateGrant(custID, 0, 30, 50000, now.Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, status := doJSON(t, srv, addr, http.MethodGet, "/api/status", nil)
+	if status["connected"] != false || status["read_only"] == true {
+		t.Fatalf("expected read_only cleared after unlimited grant, got %v", status)
+	}
+
+	// Preview succeeds (unbound device hides quota details until bound).
+	_, resp = doJSON(t, srv, addr, http.MethodPost, "/api/preview", map[string]any{
+		"kind": "customer", "username": "unlimcust", "password": "Pass12345", "request_id": "u2",
+	})
+	if resp["decision"] != "ready" {
+		t.Fatalf("expected ready preview, got %v", resp)
+	}
+	_, resp = doJSON(t, srv, addr, http.MethodPost, "/api/login", map[string]any{
+		"kind": "customer", "username": "unlimcust", "password": "Pass12345", "request_id": "u2",
+	})
+	if resp["decision"] != "continue" || resp["unlimited"] != true {
+		t.Fatalf("expected continue unlimited login, got %v", resp)
+	}
+
+	// Usage accumulates on the unlimited grant without exhausting the session.
+	if err := st.GrantAddUsage(custID, 123456789, now); err != nil {
+		t.Fatal(err)
+	}
+	g, err := st.GrantByID(gid)
+	if err != nil || g.LocalConsumed != 123456789 {
+		t.Fatalf("expected unlimited grant usage tracked, got g=%v err=%v", g, err)
+	}
+	srv.Engine.Tick()
+	if srv.Engine.ActiveSessionsCount() != 1 {
+		t.Fatalf("expected unlimited session to stay active after heavy usage")
+	}
+
+	// Capport reports captive: false without bytes-remaining.
+	cp := doCapport(t, srv, addr, "/api/capport")
+	if cp["captive"] != false {
+		t.Fatalf("expected captive=false for unlimited customer, got %v", cp)
+	}
+	if _, hasBytes := cp["bytes-remaining"]; hasBytes {
+		t.Fatalf("expected bytes-remaining omitted for unlimited customer, got %v", cp)
+	}
+	if sec, ok := cp["seconds-remaining"].(float64); !ok || sec <= 0 {
+		t.Fatalf("expected seconds-remaining > 0, got %v", cp["seconds-remaining"])
+	}
+
+	// Expire the unlimited grant -> transitions to read-only view and captive=true.
+	if _, err := st.Core.Exec(`update quota_grant set expires_at = ? where id = ?`, now.Add(-time.Second).Unix(), gid); err != nil {
+		t.Fatal(err)
+	}
+	srv.Engine.Tick()
+	_, status = doJSON(t, srv, addr, http.MethodGet, "/api/status", nil)
+	if status["connected"] != false || status["read_only"] != true || status["reason"] != "exhausted" {
+		t.Fatalf("expected read_only after unlimited grant expired, got %v", status)
+	}
+	cp = doCapport(t, srv, addr, "/api/capport")
+	if cp["captive"] != true {
+		t.Fatalf("expected captive=true after unlimited grant expired, got %v", cp)
+	}
+}
+
+func TestNoTimeLimitAndCustomDurationCustomerGrants(t *testing.T) {
+	srv, _ := newTestServer(t)
+	st := srv.Engine.Store
+	now := srv.Engine.Now()
+	addr := "127.0.0.1:40007"
+
+	custID := seedCustomer(t, st, "notime", "Pass12345", 2)
+	if _, err := st.CreateGrantDuration(custID, 1000, -1, 0, now); err == nil {
+		t.Fatal("expected negative duration_seconds rejected")
+	}
+
+	// No time limit (durationSeconds = 0) + unlimited data (limitBytes = 0).
+	gid, err := st.CreateGrantDuration(custID, 0, 0, 25000, now.Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := st.GrantByID(gid)
+	if err != nil || g.ExpiresAt != 0 {
+		t.Fatalf("expected expires_at=0 for no-time-limit grant, got g=%v err=%v", g, err)
+	}
+
+	_, resp := doJSON(t, srv, addr, http.MethodPost, "/api/login", map[string]any{
+		"kind": "customer", "username": "notime", "password": "Pass12345", "request_id": "nt1",
+	})
+	if resp["decision"] != "continue" || resp["unlimited"] != true {
+		t.Fatalf("expected unlimited no-time-limit login continue, got %v", resp)
+	}
+	if exp, ok := resp["expires_at"].(string); ok && exp != "" {
+		t.Fatalf("expected empty expires_at for no-time-limit grant, got %q", exp)
+	}
+	cp := doCapport(t, srv, addr, "/api/capport")
+	if cp["captive"] != false {
+		t.Fatalf("expected captive=false, got %v", cp)
+	}
+	if _, hasSec := cp["seconds-remaining"]; hasSec {
+		t.Fatalf("expected seconds-remaining omitted for no-time-limit grant, got %v", cp)
+	}
+	if _, hasBytes := cp["bytes-remaining"]; hasBytes {
+		t.Fatalf("expected bytes-remaining omitted for unlimited grant, got %v", cp)
+	}
+
+	// Custom short duration (60s) on a second device/customer.
+	cust2 := seedCustomer(t, st, "customdur", "Pass12345", 2)
+	gid2, err := st.CreateGrantDuration(cust2, 5000, 60, 0, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g2, err := st.GrantByID(gid2)
+	if err != nil || g2.ExpiresAt != now.Unix()+60 {
+		t.Fatalf("expected expires_at=%d, got %v err=%v", now.Unix()+60, g2, err)
+	}
+	doJSON(t, srv, addr, http.MethodPost, "/api/logout", map[string]any{})
+	_, resp = doJSON(t, srv, addr, http.MethodPost, "/api/login", map[string]any{
+		"kind": "customer", "username": "customdur", "password": "Pass12345", "request_id": "cd1",
+	})
+	if resp["decision"] != "continue" || resp["expires_at"] == "" {
+		t.Fatalf("expected custom duration login continue with expires_at, got %v", resp)
+	}
+	cp = doCapport(t, srv, addr, "/api/capport")
+	if sec, ok := cp["seconds-remaining"].(float64); !ok || sec <= 0 || sec > 60 {
+		t.Fatalf("expected 0 < seconds-remaining <= 60, got %v", cp["seconds-remaining"])
+	}
+}

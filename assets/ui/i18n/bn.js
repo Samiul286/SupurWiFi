@@ -733,6 +733,7 @@ export default {
   "USD": "USD",
   "Unblock": "আনব্লক করুন",
   "Unblocked": "আনব্লক করা হয়েছে",
+  "Limited": "সীমিত",
   "Unlimited": "সীমাহীন",
   "Unlimited::2": "সীমাহীন",
   "Unlink from the device": "ডিভাইস থেকে সংযোগ বিচ্ছিন্ন করুন",

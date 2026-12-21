@@ -95,6 +95,16 @@ func (e *Engine) grantConsumed(g *store.Grant) int64 {
         return g.LocalConsumed + g.OtherConsumed
 }
 
+// GrantsHaveUnlimited reports whether any grant in the slice is unlimited (limit_bytes == 0).
+func GrantsHaveUnlimited(grants []*store.Grant) bool {
+        for _, g := range grants {
+                if g.LimitBytes <= 0 {
+                        return true
+                }
+        }
+        return false
+}
+
 // customerGrantsView returns active grants + totals.
 func (e *Engine) customerGrantsView(c *store.Customer, now time.Time) (grants []*store.Grant, remaining int64, earliestExpiry time.Time) {
         grants, err := e.Store.ActiveGrants(c.ID, now)
@@ -102,11 +112,13 @@ func (e *Engine) customerGrantsView(c *store.Customer, now time.Time) (grants []
                 return nil, 0, time.Time{}
         }
         for _, g := range grants {
-                free := g.LimitBytes - e.grantConsumed(g) - e.ramPrincipal("customer", c.ID)
-                if free > 0 {
-                        remaining += free
+                if g.LimitBytes > 0 {
+                        free := g.LimitBytes - e.grantConsumed(g) - e.ramPrincipal("customer", c.ID)
+                        if free > 0 {
+                                remaining += free
+                        }
                 }
-                if earliestExpiry.IsZero() || time.Unix(g.ExpiresAt, 0).Before(earliestExpiry) {
+                if g.ExpiresAt > 0 && (earliestExpiry.IsZero() || time.Unix(g.ExpiresAt, 0).Before(earliestExpiry)) {
                         earliestExpiry = time.Unix(g.ExpiresAt, 0)
                 }
         }
@@ -117,14 +129,21 @@ func grantsPayload(grants []*store.Grant, ram int64) []GrantJSON {
         out := make([]GrantJSON, 0, len(grants))
         for _, g := range grants {
                 consumed := g.LocalConsumed + g.OtherConsumed
-                remaining := g.LimitBytes - consumed - ram
-                if remaining < 0 {
-                        remaining = 0
+                var remaining int64
+                if g.LimitBytes > 0 {
+                        remaining = g.LimitBytes - consumed - ram
+                        if remaining < 0 {
+                                remaining = 0
+                        }
+                }
+                exp := ""
+                if g.ExpiresAt > 0 {
+                        exp = rfc3339(time.Unix(g.ExpiresAt, 0))
                 }
                 out = append(out, GrantJSON{
                         ID: g.ID, LimitBytes: b2s(g.LimitBytes), ConsumedBytes: b2s(consumed),
                         RemainingBytes: b2s(remaining), StartsAt: rfc3339(time.Unix(g.StartsAt, 0)),
-                        ExpiresAt: rfc3339(time.Unix(g.ExpiresAt, 0)),
+                        ExpiresAt: exp,
                 })
         }
         return out

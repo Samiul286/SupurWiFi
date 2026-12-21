@@ -339,8 +339,8 @@ func (e *Engine) principalStop(sess *store.Session, now time.Time) (string, bool
                 if r, _ := e.Store.ActiveRestriction("", c.ID, sess.DeviceMAC, now); r != nil {
                         return "banned", true
                 }
-                _, remaining, _ := e.customerGrantsView(c, now)
-                if remaining <= 0 {
+                grants, remaining, _ := e.customerGrantsView(c, now)
+                if len(grants) == 0 || (!GrantsHaveUnlimited(grants) && remaining <= 0) {
                         return "exhausted", true
                 }
                 if !e.openSchedule(c.ScheduleJSON, now) {
@@ -471,7 +471,7 @@ func (e *Engine) ActiveAccountView(mac string) (string, bool) {
                 e.clearAccountView(mac)
                 return "", false
         }
-        if grants, remaining, _ := e.customerGrantsView(c, now); len(grants) > 0 && remaining > 0 {
+        if grants, remaining, _ := e.customerGrantsView(c, now); len(grants) > 0 && (GrantsHaveUnlimited(grants) || remaining > 0) {
                 e.clearAccountView(mac)
                 return "", false
         }

@@ -246,7 +246,7 @@ func knownPassword(c *store.Customer, password string) bool {
 
 func (e *Engine) customerQuotaEnded(c *store.Customer, now time.Time) bool {
         grants, remaining, _ := e.customerGrantsView(c, now)
-        return len(grants) == 0 || remaining <= 0
+        return len(grants) == 0 || (!GrantsHaveUnlimited(grants) && remaining <= 0)
 }
 
 func customerDisplay(c *store.Customer) string {
@@ -297,7 +297,7 @@ func (e *Engine) checkGates(req *AuthRequest, pr *principal, now time.Time, comm
                         return e.denied(req, "paused", "denied", now)
                 }
                 grants, remaining, _ := e.customerGrantsView(c, now)
-                if len(grants) == 0 || remaining <= 0 {
+                if len(grants) == 0 || (!GrantsHaveUnlimited(grants) && remaining <= 0) {
                         return e.denied(req, "exhausted", "denied", now)
                 }
                 if !e.openSchedule(c.ScheduleJSON, now) {

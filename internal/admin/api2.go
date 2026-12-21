@@ -317,6 +317,7 @@ type customerJSON struct {
         UploadBps   int                `json:"upload_bps"`
         Active      bool               `json:"active"`
         Remaining   int64              `json:"remaining_bytes"`
+        Unlimited   bool               `json:"unlimited,omitempty"`
         Devices     []map[string]any   `json:"devices"`
         Grants      []grantJSON        `json:"grants"`
         Schedule    []engine.Win       `json:"schedule,omitempty"`
@@ -337,10 +338,14 @@ func (s *Server) customerToJSON(c *store.Customer, now time.Time) customerJSON {
         grants, remaining, _ := s.Engine.ActiveGrantsView(c.ID, now)
         var out []grantJSON
         for _, g := range grants {
+                exp := ""
+                if g.ExpiresAt > 0 {
+                        exp = time.Unix(g.ExpiresAt, 0).UTC().Format(time.RFC3339)
+                }
                 out = append(out, grantJSON{ID: g.ID, CustomerID: g.CustomerID, LimitBytes: g.LimitBytes,
                         Consumed: g.LocalConsumed + g.OtherConsumed,
                         StartsAt: time.Unix(g.StartsAt, 0).UTC().Format(time.RFC3339),
-                        ExpiresAt: time.Unix(g.ExpiresAt, 0).UTC().Format(time.RFC3339),
+                        ExpiresAt: exp,
                         Active: g.Active, PriceMinor: g.PriceMinor})
         }
         if out == nil {
@@ -348,7 +353,7 @@ func (s *Server) customerToJSON(c *store.Customer, now time.Time) customerJSON {
         }
         return customerJSON{ID: c.ID, Username: c.Username, DisplayName: c.DisplayName,
                 MaxDevices: c.MaxDevices, DownloadBps: c.DownloadBps, UploadBps: c.UploadBps,
-                Active: c.Active, Remaining: remaining, Devices: []map[string]any{}, Grants: out}
+                Active: c.Active, Remaining: remaining, Unlimited: engine.GrantsHaveUnlimited(grants), Devices: []map[string]any{}, Grants: out}
 }
 
 func (s *Server) customersList(w http.ResponseWriter, r *http.Request) {
@@ -484,15 +489,24 @@ func (s *Server) customerUpdate(w http.ResponseWriter, r *http.Request, id strin
 
 func (s *Server) grantCreate(w http.ResponseWriter, r *http.Request, customerID string) {
         var body struct {
-                LimitBytes int64 `json:"limit_bytes"`
-                Days       int   `json:"days"`
-                PriceMinor int   `json:"price_minor"`
+                LimitBytes      int64  `json:"limit_bytes"`
+                Days            int    `json:"days"`
+                DurationSeconds *int64 `json:"duration_seconds"`
+                PriceMinor      int    `json:"price_minor"`
         }
         if err := decodeBody(r, &body); err != nil {
                 writeJSONError(w, http.StatusBadRequest, "invalid_input")
                 return
         }
-        if body.Days <= 0 {
+        if body.LimitBytes < 0 {
+                writeJSONError(w, http.StatusBadRequest, "invalid_input")
+                return
+        }
+        if body.DurationSeconds == nil && body.Days <= 0 {
+                writeJSONError(w, http.StatusBadRequest, "invalid_duration")
+                return
+        }
+        if body.DurationSeconds != nil && *body.DurationSeconds < 0 {
                 writeJSONError(w, http.StatusBadRequest, "invalid_duration")
                 return
         }
@@ -500,7 +514,15 @@ func (s *Server) grantCreate(w http.ResponseWriter, r *http.Request, customerID 
                 writeJSONError(w, http.StatusNotFound, "customer_not_found")
                 return
         }
-        id, err := s.Engine.Store.CreateGrant(customerID, body.LimitBytes, body.Days, body.PriceMinor, s.Engine.Now())
+        var (
+                id  string
+                err error
+        )
+        if body.DurationSeconds != nil {
+                id, err = s.Engine.Store.CreateGrantDuration(customerID, body.LimitBytes, *body.DurationSeconds, body.PriceMinor, s.Engine.Now())
+        } else {
+                id, err = s.Engine.Store.CreateGrant(customerID, body.LimitBytes, body.Days, body.PriceMinor, s.Engine.Now())
+        }
         if err != nil {
                 writeJSONError(w, http.StatusBadRequest, "invalid_input")
                 return
@@ -609,8 +631,12 @@ func (s *Server) sessionsList(w http.ResponseWriter, r *http.Request) {
                                 } else {
                                         name = c.Username
                                 }
-                                if _, rem, earliest := s.Engine.ActiveGrantsView(c.ID, now); true {
-                                        remaining = rem
+                                if grants, rem, earliest := s.Engine.ActiveGrantsView(c.ID, now); true {
+                                        if engine.GrantsHaveUnlimited(grants) {
+                                                unlimited = true
+                                        } else {
+                                                remaining = rem
+                                        }
                                         if !earliest.IsZero() {
                                                 deadline = earliest.UTC().Format(time.RFC3339)
                                         }

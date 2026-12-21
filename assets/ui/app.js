@@ -662,7 +662,7 @@ const VIEWS = {
       const f = list.filter((c) => !v || c.username.includes(v) || (c.display_name || '').toLowerCase().includes(v));
       box.replaceChildren(f.length ? h('div', { class: 'rlist' }, f.map((c, n) => rcard({ href: 'subs/' + c.id, letter: (c.display_name || c.username).slice(0, 1).toUpperCase(), tone: c.active ? TONES[n % 4] : 'gray',
         title: c.display_name || c.username, sub: h('span', { class: 'ltr' }, '@' + c.username),
-        status: !c.active ? h('span', { class: 'rc-st off' }, T('Paused')) : c.remaining_bytes > 0 ? h('span', { class: 'rc-st live' }, T('left ') + size(c.remaining_bytes)) : h('span', { class: 'rc-st done' }, T('No balance')),
+        status: !c.active ? h('span', { class: 'rc-st off' }, T('Paused')) : c.unlimited ? h('span', { class: 'rc-st live' }, T('Unlimited')) : c.remaining_bytes > 0 ? h('span', { class: 'rc-st live' }, T('left ') + size(c.remaining_bytes)) : h('span', { class: 'rc-st done' }, T('No balance')),
         chips: [['phone', devices(c.devices.length) + T(' of ') + c.max_devices], c.download_bps ? ['bolt', speed(c.download_bps)] : null, c.schedule && c.schedule.length ? ['clock', T('Scheduled'), 'warn'] : null] })))
         : h('div', { class: 'card' }, list.length ? h('div', { class: 'empty' }, T('No results')) : empty('users', T('No subscribers yet'), T('A subscriber signs in with a username and password, and you add balance in GB'))));
     };
@@ -1532,25 +1532,29 @@ async function customerPage(id) {
   const op = can('operator');
   const save = (patch, ok) => act(() => call('PUT', '/customers/' + c.id, { display_name: c.display_name, max_devices: c.max_devices, download_bps: c.download_bps, upload_bps: c.upload_bps, schedule: c.schedule || null, active: c.active, ...patch }), ok);
   const now = Date.now();
-  const live = c.grants.filter((g) => g.active && new Date(g.expires_at) > now && new Date(g.starts_at) <= now);
-  const lim = live.reduce((a, g) => a + g.limit_bytes, 0), used = live.reduce((a, g) => a + g.consumed_bytes, 0);
+  const live = c.grants.filter((g) => g.active && (!g.expires_at || new Date(g.expires_at) > now) && new Date(g.starts_at) <= now);
+  const hasUnlimited = !!c.unlimited || live.some((g) => g.limit_bytes <= 0);
+  const lim = live.reduce((a, g) => a + (g.limit_bytes > 0 ? g.limit_bytes : 0), 0), used = live.reduce((a, g) => a + g.consumed_bytes, 0);
   const bound = c.devices.filter((d) => d.device_mac).length;
   return {
     title: T('Subscriber details'), back: 'subs',
     action: op && h('a', { class: 'iconbtn', href: '#subs/' + c.id + '/edit', 'aria-label': T('Edit') }, icon('edit', 20)),
     body: [
       dhero({ avatar: (c.display_name || c.username).slice(0, 1).toUpperCase(), kicker: T('subscriber'), title: c.display_name || c.username, sub: h('span', { class: 'ltr' }, c.username),
-        status: c.active ? heroPill(c.remaining_bytes > 0 ? T('Active') : T('No balance'), c.remaining_bytes > 0 ? 'ok' : 'warn') : heroPill(T('Paused'), 'warn'),
-        m: lim ? meter(used, lim, { label: T('Active balance'), light: true }) : h('div', { class: 'meter light' }, h('div', { class: 'm-top' }, h('span', {}, T('Balance')), h('b', {}, T('No active balance')))),
-        stats: [[size(c.remaining_bytes), T('Left')], [bound + T(' of ') + c.max_devices, T('Devices')], [speed(c.download_bps), T('Speed')]] }),
+        status: c.active ? heroPill(hasUnlimited || c.remaining_bytes > 0 ? T('Active') : T('No balance'), hasUnlimited || c.remaining_bytes > 0 ? 'ok' : 'warn') : heroPill(T('Paused'), 'warn'),
+        m: hasUnlimited ? h('div', { class: 'meter light' }, h('div', { class: 'm-top' }, h('span', {}, T('Active balance')), h('b', {}, T('Unlimited')))) : lim ? meter(used, lim, { label: T('Active balance'), light: true }) : h('div', { class: 'meter light' }, h('div', { class: 'm-top' }, h('span', {}, T('Balance')), h('b', {}, T('No active balance')))),
+        stats: [[hasUnlimited ? T('Unlimited::2') : size(c.remaining_bytes), T('Left')], [bound + T(' of ') + c.max_devices, T('Devices')], [speed(c.download_bps), T('Speed')]] }),
       op && h('div', { class: 'actions' }, link(T('Add balance'), 'subs/' + c.id + '/grant', '', 'plus'),
         btn(c.active ? T('Pause the account') : T('Resume the account'), () => save({ active: !c.active }, c.active ? T('Account paused') : T('Account resumed')), c.active ? 'plain' : 'soft', c.active ? 'ban' : 'check')),
       sec(T('Balance'), 'down', h('span', { class: 'dsec-count' }, counted(c.grants.length, T('1 balance'), T('2 balances'), T('balances::2'), T('balances'))),
         c.grants.length ? h('div', { class: 'glist' }, c.grants.map((g) => {
-          const exp = new Date(g.expires_at) <= now, on = g.active && !exp && g.consumed_bytes < g.limit_bytes;
+          const hasExp = !!g.expires_at;
+          const exp = hasExp && new Date(g.expires_at) <= now, unlim = g.limit_bytes <= 0, on = g.active && !exp && (unlim || g.consumed_bytes < g.limit_bytes);
+          const timeLbl = !hasExp ? T('No time limit') : (exp ? T('Expired ') + date(g.expires_at) : T('Ends ') + date(g.expires_at) + T(' · left ') + left(g.expires_at));
           return h('div', { class: 'gitem' + (on ? '' : ' off') },
-            h('div', { class: 'row2' }, h('b', { class: 'num' }, size(g.limit_bytes)), on ? pill('active') : pill(exp ? 'expired' : g.active ? 'exhausted' : 'paused')),
-            meter(g.consumed_bytes, g.limit_bytes, { label: exp ? T('Expired ') + date(g.expires_at) : T('Ends ') + date(g.expires_at) + T(' · left ') + left(g.expires_at) }),
+            h('div', { class: 'row2' }, h('b', { class: 'num' }, unlim ? T('Unlimited') : size(g.limit_bytes)), on ? pill('active') : pill(exp ? 'expired' : g.active ? 'exhausted' : 'paused')),
+            unlim ? h('div', { class: 'meter' }, h('div', { class: 'm-top' }, h('span', {}, timeLbl), h('b', { class: 'num' }, size(g.consumed_bytes))))
+              : meter(g.consumed_bytes, g.limit_bytes, { label: timeLbl }),
             op && !exp && h('button', { type: 'button', class: 'btn plain sm', onclick: () => act(() => call('POST', '/grants/' + g.id + '/active', { active: !g.active }), g.active ? T('Balance paused') : T('Balance resumed')) }, g.active ? T('Pause this balance') : T('Resume this balance')));
         })) : h('p', { class: 'dsec-empty' }, T('No balance yet; tap «Add balance».'))),
       sec(T('Devices'), 'phone', h('span', { class: 'dsec-count' }, bound + T(' of ') + c.max_devices),
@@ -1573,23 +1577,54 @@ async function customerPage(id) {
 
 async function grantForm(id) {
   const c = await getCustomer(id);
-  const d = mem.get('grant', { gb: 10, days: 30, price: 0 });
+  const DUR_UNITS = { min: [60, T('1 minute')], hour: [3600, T('1 hour')], day: [86400, T('1 day')], month: [2592000, T('Month')] };
+  const d = mem.get('grant', { mode: 'limited', gb: 10, dmode: 'custom', dval: 1, dunit: 'month', price: 0 });
+  if (!d.mode) d.mode = 'limited';
+  if (!d.dmode) d.dmode = 'custom';
+  if (!d.dval || d.dval < 1) d.dval = 1;
+  if (!d.dunit || !DUR_UNITS[d.dunit]) d.dunit = 'month';
+  let dmode = d.dmode;
+  let dval = d.dval;
+  let dunit = d.dunit;
   const gb = numIn(d.gb, { min: 0.1 });
   const quick = options([5, 10, 20, 50, 100].map((n) => [n, n + T(' GB')]), d.gb, (v) => { gb.value = v; });
   gb.addEventListener('input', () => quick.set(Number(gb.value)));
+  const limitedBox = h('div', { class: 'group' }, unit(gb, T('GB')), quick);
+  limitedBox.hidden = d.mode === 'unlimited';
+  const modeOpt = options([['limited', T('Limited')], ['unlimited', T('Unlimited')]], d.mode, (v) => {
+    d.mode = v;
+    limitedBox.hidden = v === 'unlimited';
+  });
+  const durBox = stepper(dval, { min: 1, max: 1440, onchange: (v) => { dval = v; } });
+  const durUnitPick = options(Object.entries(DUR_UNITS).map(([k, [, l]]) => [k, l]), dunit, (u) => { dunit = u; });
+  const customDurWrap = h('div', { class: 'group' }, durBox, durUnitPick);
+  customDurWrap.hidden = dmode !== 'custom';
+  const durModeOpt = options([['unlimited', T('No time limit')], ['custom', T('Custom')]], dmode, (v) => {
+    dmode = v;
+    customDurWrap.hidden = v !== 'custom';
+  });
   const price = numIn(d.price);
   const err = errBox();
   return {
     title: T('Add balance'), sub: c.display_name || c.username, back: 'subs/' + c.id,
     body: [h('div', { class: 'form' },
-      field(T('Balance'), h('div', { class: 'group' }, unit(gb, T('GB')), quick)),
-      field(T('The balance stays active for'), options([[7, T('Week')], [30, T('Month')], [60, T('2 months')], [90, T('3 months')]], d.days, (v) => { d.days = v; })),
+      field(T('Balance'), h('div', { class: 'group' }, modeOpt, limitedBox)),
+      field(T('The balance stays active for'), h('div', { class: 'group' }, durModeOpt, customDurWrap)),
       field(T('Price'), unit(price, cur()), T('Optional, for income figures')),
       h('p', { class: 'hint' }, T('Your last choice will be the default next time.')), err)],
     bar: [btn(T('Add the balance'), async () => {
-      d.gb = Number(gb.value); d.price = Number(price.value || 0);
-      if (!(d.gb > 0)) { err.textContent = T('Enter the balance in GB'); return; }
-      const r = await act(() => call('POST', '/customers/' + c.id + '/grants', { limit_bytes: Math.round(d.gb * GB), days: d.days, price_minor: Math.round(d.price * 100) }), T('Balance added'), 'subs/' + c.id);
+      d.price = Number(price.value || 0);
+      d.dmode = dmode;
+      d.dval = dval;
+      d.dunit = dunit;
+      let limitBytes = 0;
+      if (d.mode !== 'unlimited') {
+        d.gb = Number(gb.value);
+        if (!(d.gb > 0)) { err.textContent = T('Enter the balance in GB'); return; }
+        limitBytes = Math.round(d.gb * GB);
+      }
+      const durationSeconds = dmode === 'custom' ? Math.round(dval * DUR_UNITS[dunit][0]) : 0;
+      const r = await act(() => call('POST', '/customers/' + c.id + '/grants', { limit_bytes: limitBytes, duration_seconds: durationSeconds, price_minor: Math.round(d.price * 100) }), T('Balance added'), 'subs/' + c.id);
       if (r) mem.set('grant', d);
     }, '', 'plus')],
   };
