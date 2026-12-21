@@ -1,0 +1,41 @@
+/* FAS mode (the dashboard served from the cloud): Local / FAS chooser, network switcher, sync note.
+   Kept apart from app.css; uses its tokens so it follows the same look. */
+.chooser .mode-opts,.nets .list{width:100%;max-width:420px}
+.mode-opts{display:grid;gap:14px}
+.mode-opt{display:flex;align-items:center;gap:14px;width:100%;padding:18px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);
+  box-shadow:var(--shadow);text-align:start;cursor:pointer;color:inherit;font:inherit}
+.mode-opt:hover{border-color:var(--brand-line)}
+.mode-opt:active{transform:scale(.99)}
+.mode-opt:focus-visible{outline:3px solid var(--brand-ring);outline-offset:2px}
+.mode-opt>svg:last-child{color:var(--muted);flex:none;transform:scaleX(-1)}
+.mo-ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;flex:none;color:#fff;background:linear-gradient(145deg,var(--brand),var(--brand-deep))}
+.mode-opt.local-fas .mo-ic{background:linear-gradient(145deg,#0f9d6b,#0b7a53)}
+.mode-opt.fas .mo-ic{background:linear-gradient(145deg,#7c4dff,#4b2bb8)}
+.mode-opt:disabled{opacity:.55;cursor:default}
+.mo-t{flex:1;display:grid;gap:3px}
+.mo-t b{font-size:19px}
+.mo-t span{color:var(--ink-2);font-size:15px}
+.mo-t small{color:var(--muted);font-size:13px}
+.nets .list{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.net-item.on{background:var(--brand-soft)}
+.net-item>svg:last-child{color:var(--muted);flex:none}
+.net-item.on>svg:last-child{color:var(--brand)}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.net-switch{text-decoration:none;color:inherit;display:grid;min-width:0}
+.net-switch .sub{display:inline-flex;align-items:center;gap:3px;color:var(--brand)}
+.net-switch .sub svg{transform:rotate(90deg)}
+.fas-note{display:flex;align-items:flex-start;gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:var(--r-sm);font-size:13px;line-height:1.6;
+  background:var(--brand-soft);color:var(--brand-deep);border:1px solid var(--brand-line)}
+.fas-note svg{flex:none;margin-top:2px}
+.fas-note.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+/* Local / FAS badge in the top bar of every page */
+.mode-pill{display:inline-flex;align-items:center;gap:4px;flex:none;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;
+  text-decoration:none;line-height:1.4;white-space:nowrap;border:1px solid transparent}
+.mode-pill.local{background:var(--ok-soft);color:var(--ok);border-color:rgba(19,138,91,.22)}
+.mode-pill.local-fas{background:var(--brand-soft);color:var(--brand-deep);border-color:var(--brand-line)}
+.mode-pill.fas{background:#efeaff;color:#5b34d6;border-color:rgba(91,52,214,.22)}
+.mode-pill:focus-visible{outline:3px solid var(--brand-ring);outline-offset:2px}
+.badge.local-fas{background:var(--brand-soft);color:var(--brand-deep)}
+.badge.fas{background:#efeaff;color:#5b34d6}
+.item .mode-pill{margin-inline-start:auto}

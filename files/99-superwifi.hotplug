@@ -1,0 +1,7 @@
+#!/bin/sh
+# /etc/hotplug.d/iface/99-superwifi
+# Rebuild the HTB/IFB/ingress tree immediately when netifd brings the LAN bridge back up.
+[ "$ACTION" = "ifup" ] || exit 0
+[ "$INTERFACE" = "lan" ] || exit 0
+[ -x /usr/sbin/sw ] || exit 0
+/usr/sbin/sw reload >/dev/null 2>&1 || true

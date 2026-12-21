@@ -1,0 +1,19 @@
+# Build artifacts
+/dist/
+/build/
+/superwifid
+/sw
+*.exe
+
+# Local runtime / lab state
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.sock
+/lab/
+/tmp/
+
+# OS / editor
+.DS_Store
+Thumbs.db

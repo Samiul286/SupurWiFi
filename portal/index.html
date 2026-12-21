@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="SuperWiFi network portal">
+  <title>SuperWiFi</title>
+
+  <!-- Zero-Latency Dual-Tier Detection (CSP-compliant, executes before body render) -->
+  <script src="/portal/tier.js?v=111"></script>
+
+  <link rel="stylesheet" href="/portal/compat.css?v=108">
+  <link rel="stylesheet" href="/portal/portal.css?v=115">
+</head>
+<body>
+<svg width="0" height="0" class="svg-defs-hidden" aria-hidden="true">
+  <defs>
+    <linearGradient id="waveGradBlue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="waveGradGreen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4ade80" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#4ade80" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="heroWatermarkGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4F46E5" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="heroWatermarkFill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4F46E5" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0.8"/>
+    </linearGradient>
+  </defs>
+</svg>
+<a class="skip-link" href="#main-content" data-i18n="skip_content">Skip to content</a>
+<header class="appbar"><div class="appbar-inner"><div class="brand"><div class="brand-inner"><div class="brand-symbol" aria-hidden="true"><svg class="brand-monogram" width="30" height="30" viewBox="0 0 32 32" fill="none"><path d="M23 7H13a5 5 0 0 0 0 10h6a4 4 0 0 1 0 8H9" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="7" r="2" fill="currentColor"/><circle cx="9" cy="25" r="2" fill="currentColor"/></svg></div><div class="brand-copy"><strong id="network-title" dir="auto" data-i18n="network_brand">SuperWiFi Network</strong></div></div></div><div class="appbar-actions"><span id="app-status" class="app-status connection-indicator" role="status" aria-live="polite"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path class="connection-check" d="m8 12 2.5 2.5L16 9"/><path class="connection-offline" d="m6 18 12-12"/></svg><span id="app-status-label" class="sr-only">—</span></span><button type="button" id="settings-toggle" class="icon-button" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg></button></div></div></header>
+<main id="main-content" class="app-main">
+<section class="tab-content active" id="tab-home" aria-label="Home">
+<aside id="login-reminder" class="login-ticker" aria-label="Reminder"><button id="reminder-play" type="button" class="ticker-icon" aria-label="Play verse" aria-pressed="false" disabled><svg class="ti-info" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><svg class="ti-play" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button><div class="ticker-viewport"><div class="ticker-track" id="ticker-track"></div></div><span id="reminder-text" class="is-hidden" lang="en" dir="ltr"></span><audio id="reminder-audio" preload="none"></audio></aside>
+
+      <form id="login-form" autocomplete="off" novalidate>
+        <div class="signin-main"><div class="login-emblem" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M12 20h.01"/></svg></div><h1 class="login-heading" data-i18n="welcome_title">Welcome</h1>
+        <div class="alert-note" id="default-note">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span id="note-text" data-i18n="welcome_voucher">Enter your card code and start browsing right away.</span>
+        </div>
+        
+        <div class="login-modes" role="group" aria-label="Login method">
+          <button type="button" class="login-mode active" id="mode-voucher" aria-pressed="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h4M7 14h9"/></svg><span class="mode-name" data-i18n="mode_voucher">Access code</span></button>
+          <button type="button" class="login-mode" id="mode-customer" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><span class="mode-name" data-i18n="mode_customer">User account</span></button>
+        </div>
+        
+        <div id="voucher-fields" class="form-group ticket">
+          <label for="voucher" class="field-label" data-i18n="code_label">Type the code printed on your card</label>
+          <div class="input-wrap">
+            <input type="text" id="voucher" name="voucher" data-i18n-ph="placeholder" placeholder="e.g. 778899"
+              autocomplete="off" autocorrect="off" spellcheck="false"
+              maxlength="32" required aria-required="true">
+          </div>
+        </div>
+        
+        <div id="customer-fields" class="is-hidden">
+          <div class="form-group"><label for="username" class="field-label" data-i18n="username">Username</label><div class="input-wrap"><input id="username" type="text" name="username" data-i18n-ph="username" placeholder="Username" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="128" disabled></div></div>
+        </div>
+        <div id="password-fields" class="form-group is-hidden">
+          <label for="password" class="field-label" data-i18n="password">Password</label>
+          <div class="input-wrap password-wrap"><input id="password" name="password" type="password" data-i18n-ph="password" autocomplete="off" maxlength="72" disabled><button id="password-toggle" type="button" class="password-toggle" aria-label="Show password" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+        </div>
+        <div id="binding-fields" class="form-group is-hidden">
+          <label for="binding-code" class="field-label" data-i18n="binding_code">Device binding code</label>
+          <div class="input-wrap"><input id="binding-code" name="binding_code" dir="ltr" data-i18n-ph="binding_placeholder" type="text" inputmode="numeric" pattern="[0-9٠-٩۰-۹]{4}" maxlength="4" autocomplete="off" aria-describedby="binding-help" disabled></div>
+          <p id="binding-help" class="small-note" data-i18n="binding_help"></p>
+        </div>
+        <div class="status-box error" id="error-box" role="alert">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" class="icon-fixed"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+          <span id="error-msg">An error occurred.</span>
+        </div>
+        <div class="status-box info" id="info-box" role="status">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" class="icon-fixed"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+          <span id="info-msg"></span>
+        </div>
+        <button type="submit" class="btn-submit" id="submit-btn" aria-busy="false"><span data-i18n="submit_text">Connect to Internet</span></button>
+        <button id="cancel-login" type="button" class="text-button is-hidden" data-i18n="cancel">Cancel</button>
+        </div>
+        <footer class="login-foot"><button type="button" class="login-help" data-view="tab-about"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 8a2.5 2.5 0 1 1 4 2l-1.5 1v2M12 16v1"/></svg><span data-i18n="login_help">Need help signing in?</span></button>
+          <p class="portal-credit" dir="ltr">SuperWiFi by Saeed Muhammad</p></footer>
+      </form>
+      
+
+<section id="session-info" class="session-info" aria-label="Connection overview">
+  <div class="hero">
+    <div class="hero-top"><span class="hero-caption" id="hero-caption-text">Your account</span><strong id="si-voucher-code" class="hero-name">—</strong></div>
+    <div class="hero-core">
+      <div class="ring ring-big gauge-quota"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="gauge-track" cx="20" cy="20" r="16"/><circle id="quota-gauge-fill" class="gauge-fill" transform="rotate(-90 20 20)" cx="20" cy="20" r="16" stroke-dasharray="0 100.53"/></svg>
+        <div class="ring-center"><strong id="si-rem" class="ring-amount">—</strong></div></div>
+    </div>
+    <div class="hero-strip"><span class="balance-text"><span class="balance-label" data-i18n="used_total">Total used</span><strong class="balance-value"><span id="hero-used-lbl">—</span><span class="strip-of"><span data-i18n="hero_of">of</span> <span id="hero-total-lbl">—</span></span></strong></span><span class="ring gauge-used" aria-hidden="true"><svg viewBox="0 0 40 40"><circle class="gauge-track" cx="20" cy="20" r="16"/><circle id="used-gauge-fill" class="gauge-fill" transform="rotate(-90 20 20)" cx="20" cy="20" r="16" stroke-dasharray="0 100.53"/></svg><span id="used-gauge-value" class="gauge-value">—</span></span></div>
+    <div class="hero-strip"><span class="balance-text"><span class="balance-label" data-i18n="time_left">Time remaining</span><strong id="si-time-left" class="balance-value">—</strong><span id="si-expiry" class="is-hidden"></span></span><span class="ring gauge-time" aria-hidden="true"><svg viewBox="0 0 40 40"><circle class="gauge-track" cx="20" cy="20" r="16"/><circle id="time-gauge-fill" class="gauge-fill" transform="rotate(-90 20 20)" cx="20" cy="20" r="16" stroke-dasharray="0 100.53"/></svg><span id="time-gauge-value" class="gauge-value">—</span></span></div>
+    <p id="balance-alert" class="balance-alert is-hidden" role="status" aria-live="polite"></p>
+  </div>
+  <div id="connect-controls" class="connect-controls is-hidden">
+    <p id="connection-feedback" class="connection-feedback is-hidden" role="status" aria-live="polite"></p>
+    <div id="countdown-row" class="countdown-row"><span><span data-i18n="connect_in">Connecting automatically in</span> <strong id="countdown-value">5</strong> <span data-i18n="seconds">seconds</span></span><button type="button" id="cancel-countdown" class="icon-button small" aria-label="Cancel automatic connection"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <button type="button" class="btn btn-primary" id="connect-now"><span id="connect-label" data-i18n="connect_now">Connect now</span></button>
+  </div>
+  <div class="tiles">
+    <div class="tile"><span class="tile-head"><span class="tile-icon t-today" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg></span><span class="tile-label" data-i18n="used_today"></span></span><strong class="tile-value" id="si-today">—</strong><svg class="meter" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><path class="meter-track" d="M2 2H98" pathLength="100"/><path id="daily-today-fill" class="meter-fill" d="M2 2H98" pathLength="100" stroke-dasharray="0 100"/></svg></div>
+    <div class="tile"><span class="tile-head"><span class="tile-icon t-yesterday" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-7L3 8m0-5v5h5M12 7v5l-3 2"/></svg></span><span class="tile-label" data-i18n="used_yesterday"></span></span><strong class="tile-value" id="si-yesterday">—</strong><svg class="meter" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><path class="meter-track" d="M2 2H98" pathLength="100"/><path id="daily-yesterday-fill" class="meter-fill" d="M2 2H98" pathLength="100" stroke-dasharray="0 100"/></svg></div>
+    <div class="tile"><span class="tile-head"><span class="tile-icon t-down" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v13m-5-5 5 5 5-5M5 20h14"/></svg></span><span class="tile-label" data-i18n="speed_down"></span></span><strong class="tile-value" id="si-down" dir="ltr">—</strong><svg class="meter" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><path class="meter-track" d="M2 2H98" pathLength="100"/><path id="speed-down-arc" class="meter-fill" d="M2 2H98" pathLength="100" stroke-dasharray="0 100"/></svg></div>
+    <div class="tile"><span class="tile-head"><span class="tile-icon t-up" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V7m-5 5 5-5 5 5M5 4h14"/></svg></span><span class="tile-label" data-i18n="speed_up"></span></span><strong class="tile-value" id="si-up" dir="ltr">—</strong><svg class="meter" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><path class="meter-track" d="M2 2H98" pathLength="100"/><path id="speed-up-arc" class="meter-fill" d="M2 2H98" pathLength="100" stroke-dasharray="0 100"/></svg></div>
+  </div>
+  <p id="schedule-row" class="schedule-line is-hidden"><span data-i18n="schedule_label">Available</span> <strong id="si-schedule">—</strong></p>
+  <p id="session-notice" class="session-notice is-hidden" role="status"></p>
+  <div class="session-actions"><button type="button" id="btn-logout" class="btn btn-quiet-danger is-hidden"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span data-i18n="btn_logout">Logout</span></button><button type="button" id="btn-use-other-voucher" class="btn btn-ghost is-hidden" data-i18n="btn_use_other">Use another account or code</button></div>
+</section>
+</section>
+<section class="tab-content" id="tab-packages" aria-labelledby="quotas-title">
+  <div class="section-banner">
+    <div class="banner-icon-badge" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>
+    </div>
+    <div class="banner-text">
+      <h1 id="quotas-title" class="banner-title" data-i18n="tab_packages">My quotas</h1>
+      <p class="banner-sub" data-i18n="quotas_sub">Manage and view quota details</p>
+    </div>
+  </div>
+  <div id="packages-list"></div>
+</section>
+<section class="tab-content" id="tab-connections" aria-labelledby="connections-title">
+  <div id="connections-modal" class="connections-page" aria-hidden="true">
+    <div class="section-banner">
+      <div class="banner-icon-badge" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="12" height="17" rx="2"/><rect x="17" y="8" width="5" height="12" rx="1"/><path d="M7 16h4"/></svg>
+      </div>
+      <div class="banner-text">
+        <h1 id="connections-title" class="banner-title" data-i18n="tab_devices">Devices</h1>
+        <p class="banner-sub" data-i18n="devices_sub">Your account's devices and their connection</p>
+      </div>
+    </div>
+    <div class="devices-summary">
+      <div class="ds-head"><span class="ds-label" data-i18n="account_devices">Your account's devices</span><strong id="devices-count" class="ds-count" dir="ltr">—</strong></div>
+      <div id="devices-slots" class="ds-slots" aria-hidden="true"></div>
+      <p id="devices-allowed" class="ds-allowed"></p>
+      <p id="devices-role-note" class="ds-note is-hidden" role="status"></p>
+      <p id="device-limit-note" class="ds-note is-hidden" data-i18n="registered_device_limit"></p>
+      <button id="add-device" type="button" class="btn btn-primary is-hidden"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="add_device">Add device</span></button>
+    </div>
+    <p id="connections-message" class="devices-message" role="status"></p>
+    <div id="connections-list" class="device-list"></div>
+    <button type="button" id="copy-mac" class="device-identity" aria-label="Copy this device MAC">
+      <span class="identity-caption" data-i18n="device_mac_title">This device's MAC</span>
+      <span class="identity-code" id="mac-display">...</span>
+      <svg class="identity-copy" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+    </button>
+    <div id="connection-actions" class="devices-footer is-hidden">
+      <button type="button" id="disconnect-all" class="btn btn-quiet-danger" data-i18n="disconnect_all">Disconnect all devices</button>
+      <p class="field-help" data-i18n="disconnect_note"></p>
+    </div>
+  </div>
+</section>
+<section class="tab-content" id="tab-about" aria-labelledby="more-title">
+  <button type="button" id="help-back-login" class="help-back-login is-hidden" data-view="tab-home"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg><span data-i18n="back_login">Back to sign in</span></button>
+  <div class="page-header">
+    <h1 id="more-title" class="page-title" data-i18n="tab_more">More</h1>
+  </div>
+<button type="button" id="more-copy-mac" class="device-identity more-mac" aria-label="Copy this device MAC"><span class="identity-caption" data-i18n="device_mac_title">This device's MAC</span><span class="identity-code" id="more-mac-display">—</span><svg class="identity-copy" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+<p id="more-copy-status" class="devices-message" role="status"></p>
+<div class="more-columns"><div class="support-column"><section class="content-group" aria-labelledby="contact-title"><h2 id="contact-title" class="group-title" data-i18n="contact_me">Contact me</h2>
+<button type="button" class="contact-item wa" id="copy-wa"><span class="contact-row">
+        <span class="icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        </span>
+        <span class="contact-info">
+          <span class="title" data-i18n="contact_wa">WhatsApp Support</span>
+          <span class="sub">+20 10 3152 7903</span>
+        </span>
+        <span class="copy-hint">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+        </span>
+      </span></button>
+
+      <a href="mailto:SaeedElberrawy@gmail.com" class="contact-item" target="_blank">
+        <div class="icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+        </div>
+        <div class="contact-info">
+          <div class="title" data-i18n="contact_email">Email Support</div>
+          <div class="sub">SaeedElberrawy@gmail.com</div>
+        </div>
+      </a></section>
+<p id="contact-message" class="copy-feedback" role="status"></p>
+</div><div class="help-column"><section class="content-group" aria-labelledby="help-title"><h2 id="help-title" class="group-title" data-i18n="help_title">Using the network</h2>
+<article class="info-card help-item"><h3 class="ic-title"><button type="button" class="help-toggle" aria-expanded="false" aria-controls="help_accounts-detail"><span class="help-row"><span class="ic-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h4M7 14h8"/></svg></span><span class="help-label" data-i18n="help_accounts">Code or user account</span><span class="help-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span></button></h3><p id="help_accounts-detail" class="ic-desc is-hidden" data-i18n="help_accounts_desc">User accounts require a username and password. Vouchers have no password. A binding number approves a new device; known devices do not need to enter it again.</p></article>
+<article class="info-card help-item"><h3 class="ic-title"><button type="button" class="help-toggle" aria-expanded="false" aria-controls="help_quotas-detail"><span class="help-row"><span class="ic-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span><span class="help-label" data-i18n="help_quotas">Your quotas and validity</span><span class="help-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span></button></h3><p id="help_quotas-detail" class="ic-desc is-hidden" data-i18n="help_quotas_desc">My quotas shows each allowance and its expiry. Future quotas start on their scheduled date. Usage is deducted from eligible quotas with the earliest expiry first.</p></article>
+<article class="info-card help-item"><h3 class="ic-title"><button type="button" class="help-toggle" aria-expanded="false" aria-controls="help_roaming-detail"><span class="help-row"><span class="ic-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="20" r="1"/></svg></span><span class="help-label" data-i18n="help_roaming">Moving between access points</span><span class="help-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span></button></h3><p id="help_roaming-detail" class="ic-desc is-hidden" data-i18n="help_roaming_desc">Use the same code or account across this network’s access points. You may briefly wait for an earlier session to close. Automatic return depends on a consistent device MAC.</p></article>
+<article class="info-card help-item"><h3 class="ic-title"><button type="button" class="help-toggle" aria-expanded="false" aria-controls="help_devices-detail"><span class="help-row"><span class="ic-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="12" height="17" rx="2"/><rect x="17" y="8" width="5" height="12" rx="1"/></svg></span><span class="help-label" data-i18n="help_devices">Managing your connections</span><span class="help-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span></button></h3><p id="help_devices-detail" class="ic-desc is-hidden" data-i18n="help_devices_desc">The primary adds, edits and unbinds secondary devices. A secondary views its own details and disconnects itself. Staff replace the primary.</p></article>
+<article class="info-card help-item"><h3 class="ic-title"><button type="button" class="help-toggle" aria-expanded="false" aria-controls="help_daily-detail"><span class="help-row"><span class="ic-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="help-label" data-i18n="help_daily">Usage and daily return</span><span class="help-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span></button></h3><p id="help_daily-detail" class="ic-desc is-hidden" data-i18n="help_daily_desc">Home shows total usage, remaining data, today and yesterday. On your natural return on a new day, a recognized device can see updated account details before connecting.</p></article></section>
+<section class="content-group" aria-labelledby="extras-title"><h2 id="extras-title" class="group-title" data-i18n="extras_title">More resources</h2><button type="button" class="awareness-link" data-view="tab-taafi"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span data-i18n="tab_taafi">Taafi</span><span aria-hidden="true">←</span></button></section></div></div></section>
+<section class="tab-content" id="tab-taafi"><button type="button" class="text-button" data-view="tab-about" data-i18n="back_more">Back to more</button>      <div class="taafi-header">
+        <div class="taafi-badge">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span data-i18n="taafi_badge">Family awareness</span>
+        </div>
+        <h2 class="taafi-heading" data-i18n="taafi_heading">A Moment to Reflect.. You Are Stronger</h2>
+      </div>
+
+      <!-- Quran Verse Card -->
+      <div class="verse-card">
+        <div class="verse-text" data-i18n="note_verse">“Does he not know that Allah sees?” [96:14]</div>
+        <div class="verse-sub" data-i18n="verse_ref">Surah Al-Alaq — Verse 14</div>
+      </div>
+
+      <!-- Concise Cards List -->
+      <div class="awareness-list">
+        <div class="info-card">
+          <div class="ic-icon icon-cyan">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          </div>
+          <div class="ic-content">
+            <div class="ic-title" data-i18n="taafi_c1_title">Your Health & Mind</div>
+            <div class="ic-desc" data-i18n="taafi_c1_desc">It drains your dopamine and focus, stealing your real achievements.</div>
+          </div>
+        </div>
+
+        <div class="info-card">
+          <div class="ic-icon icon-red">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </div>
+          <div class="ic-content">
+            <div class="ic-title" data-i18n="taafi_c2_title">Peace of Mind & Heart</div>
+            <div class="ic-desc" data-i18n="taafi_c2_desc">Abstinence brings honor and peace to your heart, removing anxiety.</div>
+          </div>
+        </div>
+
+        <div class="info-card">
+          <div class="ic-icon icon-emerald">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          </div>
+          <div class="ic-content">
+            <div class="ic-title" data-i18n="taafi_c3_title">Your Step Right Now</div>
+            <div class="ic-desc" data-i18n="taafi_c3_desc">Put down your phone, change your place, and remember stepping back is strength.</div>
+          </div>
+        </div>
+      </div></section>
+
+</main>
+<nav class="bottom-nav" aria-label="Main navigation"><div class="bottom-nav-inner"><button type="button" class="tab-btn active" data-target="tab-home" aria-pressed="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/></svg><span data-i18n="tab_home">home</span></button><button type="button" class="tab-btn" data-target="tab-packages" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span data-i18n="tab_packages">quota</span></button><button type="button" class="tab-btn" data-target="tab-connections" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="12" height="17" rx="2"/><rect x="17" y="8" width="5" height="12" rx="1"/><path d="M7 16h4"/></svg><span data-i18n="tab_devices">devices</span></button><button type="button" class="tab-btn" data-target="tab-about" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span data-i18n="tab_more">more</span></button></div></nav>
+<nav class="bottom-nav guest-nav" id="guest-nav" aria-label="Sign in"><div class="bottom-nav-inner"><button type="button" class="tab-btn guest-btn active" data-guest="voucher" aria-pressed="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M15 6v12" stroke-dasharray="2 2"/><path d="M6.5 10.5h5M6.5 13.5h3"/></svg><span data-i18n="guest_voucher">Card</span></button><button type="button" class="tab-btn guest-btn" data-guest="customer" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg><span data-i18n="guest_customer">Account</span></button><button type="button" class="tab-btn guest-btn" data-guest="taafi" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.5s8-4 8-10V5l-8-3-8 3v6.5c0 6 8 10 8 10z"/><path d="m9 11.5 2 2 4-4"/></svg><span data-i18n="tab_taafi">Taafi</span></button><button type="button" class="tab-btn guest-btn" data-guest="more" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span data-i18n="tab_more">More</span></button></div></nav>
+<!-- Display Settings Modal -->
+<div class="modal-overlay dialog-center" id="device-modal" role="dialog" aria-modal="true" aria-labelledby="device-editor-title" aria-hidden="true">
+  <div class="dialog-box">
+    <form id="device-editor" class="device-editor" novalidate>
+      <div class="dialog-head"><h2 id="device-editor-title" class="editor-title"></h2><button type="button" id="close-device-edit" class="modal-close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+      <label for="device-name" class="field-label" data-i18n="device_name">Device name</label>
+      <div class="input-wrap"><input id="device-name" type="text" maxlength="80" required autocomplete="off" data-i18n-ph="device_name_ph"></div>
+      <span class="field-label" id="device-type-label" data-i18n="device_type">Device type</span>
+      <div class="type-grid" role="radiogroup" aria-labelledby="device-type-label"><label class="type-chip"><input type="radio" name="device-type" value="mobile"><span class="type-face"><span class="type-icon" data-type-icon="mobile" aria-hidden="true"></span><span class="type-name" data-i18n="type_mobile">Mobile</span></span></label><label class="type-chip"><input type="radio" name="device-type" value="tablet"><span class="type-face"><span class="type-icon" data-type-icon="tablet" aria-hidden="true"></span><span class="type-name" data-i18n="type_tablet">Tablet</span></span></label><label class="type-chip"><input type="radio" name="device-type" value="pc"><span class="type-face"><span class="type-icon" data-type-icon="pc" aria-hidden="true"></span><span class="type-name" data-i18n="type_pc">PC</span></span></label><label class="type-chip"><input type="radio" name="device-type" value="laptop"><span class="type-face"><span class="type-icon" data-type-icon="laptop" aria-hidden="true"></span><span class="type-name" data-i18n="type_laptop">Laptop</span></span></label><label class="type-chip"><input type="radio" name="device-type" value="tv"><span class="type-face"><span class="type-icon" data-type-icon="tv" aria-hidden="true"></span><span class="type-name" data-i18n="type_tv">TV</span></span></label><label class="type-chip"><input type="radio" name="device-type" value="other"><span class="type-face"><span class="type-icon" data-type-icon="other" aria-hidden="true"></span><span class="type-name" data-i18n="type_other">Other</span></span></label></div>
+      <p id="device-editor-error" class="dialog-error" role="alert"></p>
+      <div class="editor-actions"><button type="submit" id="save-device" class="btn btn-primary" data-i18n="save_device">Save</button><button id="cancel-device-edit" type="button" class="btn btn-ghost" data-i18n="cancel">Cancel</button></div>
+    </form>
+  </div>
+</div>
+<div class="modal-overlay dialog-center" id="code-modal" role="dialog" aria-modal="true" aria-labelledby="code-title" aria-hidden="true">
+  <div class="dialog-box code-box">
+    <span class="code-icon" id="code-icon" aria-hidden="true"></span>
+    <h2 id="code-title" class="editor-title"></h2>
+    <p class="dialog-text" data-i18n="code_intro">On the new device, open the sign-in page and sign in as a user:</p>
+    <ol class="code-steps"><li data-i18n="code_step_user">Enter your username and password.</li><li data-i18n="code_step_number">When it asks for the binding number, enter this one. Only once.</li></ol>
+    <div class="code-value" id="code-value" dir="ltr"></div>
+    <p id="code-status" class="code-status" role="status"></p>
+    <div class="editor-actions"><button type="button" id="code-ok" class="btn btn-primary" data-i18n="done">Done</button><button type="button" id="code-copy" class="btn btn-ghost" data-i18n="copy_binding_code">Copy binding code</button></div>
+  </div>
+</div>
+<div class="modal-overlay dialog-center" id="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" aria-hidden="true">
+  <div class="dialog-box">
+    <h2 id="confirm-title" class="editor-title"></h2>
+    <p id="confirm-text" class="dialog-text"></p>
+    <div class="editor-actions"><button type="button" id="confirm-ok" class="btn btn-primary"></button><button type="button" id="confirm-cancel" class="btn btn-ghost" data-i18n="cancel">Cancel</button></div>
+  </div>
+</div>
+<div class="modal-overlay" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true">
+  <div class="modal-content settings-modal-content">
+    <div class="modal-header">
+      <div class="modal-title" id="settings-title" data-i18n="settings_title">Display & Language</div>
+      <div class="modal-close-wrap"><button class="modal-close" id="close-settings" aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button></div>
+    </div>
+    <div class="modal-body settings-modal-body">
+      <!-- Theme Switcher Option -->
+      <button type="button" class="setting-option" id="theme-toggle"><span class="setting-row">
+        <span class="so-info">
+          <span class="so-icon" id="theme-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          </span>
+          <span class="so-text">
+            <span class="so-label" data-i18n="theme_label">Theme</span>
+            <span class="so-sub" id="theme-sub-text">Dark Mode</span>
+          </span>
+        </span>
+        <span class="so-action">
+          <span class="btn-option-pill" id="theme-btn-text">Switch</span>
+        </span>
+      </span></button>
+      
+      <!-- Palette Switcher Option -->
+      <button type="button" class="setting-option" id="palette-toggle"><span class="setting-row">
+        <span class="so-info">
+          <span class="so-icon" id="palette-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+          </span>
+          <span class="so-text">
+            <span class="so-label" data-i18n="palette_label">Color Theme</span>
+            <span class="so-sub" id="palette-sub-text">Modern Indigo</span>
+          </span>
+        </span>
+        <span class="so-action">
+          <span class="btn-option-pill" id="palette-btn-text">Switch</span>
+        </span>
+      </span></button>
+
+      <!-- Language Switcher Option -->
+      <button type="button" class="setting-option" id="lang-toggle"><span class="setting-row">
+        <span class="so-info">
+          <span class="so-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </span>
+          <span class="so-text">
+            <span class="so-label" data-i18n="lang_label">Language</span>
+            <span class="so-sub" id="lang-sub-text">English</span>
+          </span>
+        </span>
+        <span class="so-action">
+          <span class="btn-option-pill" id="lang-btn-text">বাংলা</span>
+        </span>
+      </span></button>
+    </div>
+  </div>
+</div>
+
+
+<script src="/portal/i18n.js?v=115"></script><script src="/portal/api.js?v=108"></script><script src="/portal/app.js?v=116"></script><script src="/portal/compat.js?v=108"></script><noscript><p class="empty-state">Enable JavaScript to sign in.</p></noscript>
+</body></html>

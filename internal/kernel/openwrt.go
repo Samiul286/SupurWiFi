@@ -1,0 +1,369 @@
+package kernel
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// openwrtPlatform drives the real router: nftables + HTB/IFB via tc.
+// The ruleset mirrors the shipped templates (PRD §6) — same set names,
+// chains, hooks, priorities, timeouts and meter configuration.
+type openwrtPlatform struct {
+	lanInterface string
+	lanSubnet    string
+	adminMACs    []string
+	allowMACs    []string
+	manageRoot   bool
+	portalPort   int
+}
+
+func (o *openwrtPlatform) Profile() string {
+	if _, err := os.Stat("/etc/openwrt_release"); err == nil {
+		return "openwrt/25.12/htb-ifb-hash-v2"
+	}
+	return "openwrt/htb-ifb-hash-v2"
+}
+func (o *openwrtPlatform) IsMock() bool { return false }
+
+func (o *openwrtPlatform) DeviceIdent(ip string) (string, string) {
+	host := splitHostPort(ip)
+	return host, host // identity comes from the ARP/conntrack layer on a real router
+}
+
+func run(ctx context.Context, name string, args ...string) error {
+	cmd := exec.CommandContext(ctx, name, args...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%s %s: %s: %w", name, strings.Join(args, " "), strings.TrimSpace(string(out)), err)
+	}
+	return nil
+}
+
+func (o *openwrtPlatform) ifbDevice() string { return "ifb4" + o.lanInterface }
+
+func (o *openwrtPlatform) lanIP() string {
+	subnet := strings.TrimSpace(o.lanSubnet)
+	if i := strings.Index(subnet, "/"); i > 0 {
+		return subnet[:i]
+	}
+	return subnet
+}
+
+const captiveDNSFile = "superwifi-captive.conf"
+
+// captiveDNSConfig renders the superwifid/bagod-managed dnsmasq snippet for
+// RFC 8910 DHCP Option 114 and login.net resolution.
+func (o *openwrtPlatform) captiveDNSConfig() string {
+	ip := o.lanIP()
+	if ip == "" {
+		return ""
+	}
+	return fmt.Sprintf("# managed by superwifid (captive portal)\ndhcp-option-force=114,http://%s/cgi-bin/capport-api.sh\naddress=/login.net/%s\n", ip, ip)
+}
+
+func (o *openwrtPlatform) writeCaptiveDNS(dir string) (bool, error) {
+	cfg := o.captiveDNSConfig()
+	if cfg == "" {
+		return false, nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false, err
+	}
+	conf := filepath.Join(dir, captiveDNSFile)
+	if prev, err := os.ReadFile(conf); err == nil && string(prev) == cfg {
+		return false, nil
+	}
+	if err := os.WriteFile(conf, []byte(cfg), 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (o *openwrtPlatform) applyCaptiveDNS(ctx context.Context) error {
+	changed, err := o.writeCaptiveDNS("/etc/dnsmasq.d")
+	if err != nil {
+		return err
+	}
+	if changed {
+		_ = run(ctx, "/etc/init.d/dnsmasq", "restart")
+	}
+	return nil
+}
+
+func (o *openwrtPlatform) removeCaptiveDNS(ctx context.Context) {
+	conf := filepath.Join("/etc/dnsmasq.d", captiveDNSFile)
+	if err := os.Remove(conf); err == nil {
+		_ = run(ctx, "/etc/init.d/dnsmasq", "restart")
+	}
+}
+
+// gateMark is the ct-mark bit used for bypass connections.
+const gateMark = 0x100
+
+// nftRuleset renders the two tables verbatim.
+func (o *openwrtPlatform) nftRuleset() string {
+	ttl := 20
+	set := func(macs []string) string {
+		if len(macs) == 0 {
+			return ""
+		}
+		return "elements = { " + strings.Join(macs, ", ") + " }"
+	}
+	admin := set(o.adminMACs)
+	allow := set(o.allowMACs)
+	lan := o.lanInterface
+	wan := "eth1"
+	port := o.portalPort
+	if port == 0 {
+		port = 8080
+	}
+	return fmt.Sprintf(`
+table inet superwifi_dns {
+ set admin_macs { type ether_addr; %[1]s }
+ chain dns_redirect {
+  type nat hook prerouting priority -100; policy accept;
+  iifname "%[2]s" ether saddr @admin_macs return
+  iifname "%[2]s" udp dport 53 redirect to :53
+  iifname "%[2]s" tcp dport 53 redirect to :53
+ }
+ chain dot_block {
+  type filter hook forward priority -20; policy accept;
+  iifname "%[2]s" ether saddr @admin_macs return
+  iifname "%[2]s" tcp dport 853 reject with tcp reset
+  iifname "%[2]s" udp dport 853 drop
+ }
+}
+table inet superwifi {
+ set authenticated { type ether_addr . ipv4_addr; flags timeout; timeout %[3]ds; }
+ set authenticated_ips { type ipv4_addr; flags timeout; timeout %[3]ds; }
+ set allow_macs { type ether_addr; %[4]s }
+ set admin_macs { type ether_addr; %[1]s }
+ chain forward_guard {
+  type filter hook forward priority -10; policy accept;
+  iifname "%[2]s" ether saddr @allow_macs ct mark set ct mark | %#x accept
+  oifname "%[5]s" ct mark & %#x == %#x accept
+  iifname "%[2]s" meta nfproto ipv6 drop
+  oifname "%[2]s" meta nfproto ipv6 drop
+  iifname "%[2]s" ether saddr . ip saddr @authenticated accept
+  iifname "%[2]s" meta l4proto tcp tcp dport 443 drop
+  iifname "%[2]s" udp dport 443 drop
+  iifname "%[2]s" drop
+  oifname "%[5]s" ip daddr @authenticated_ips accept
+  oifname "%[5]s" drop
+ }
+ chain captive_http {
+  type nat hook prerouting priority -101; policy accept;
+  iifname "%[2]s" meta nfproto ipv4 tcp dport 80 fib daddr type local redirect to :%[8]d
+  iifname "%[2]s" meta nfproto ipv4 tcp dport %[8]d ct state new meter sw_portal_ratelimit { ip saddr timeout 60s limit rate over 120/minute burst 60 packets } drop
+ }
+ chain admin_guard {
+  type filter hook forward priority 5; policy accept;
+  iifname "%[2]s" tcp dport { 22, 80, 443 } ether saddr != @admin_macs drop
+ }
+}
+`, admin, lan, ttl, allow, wan, gateMark, gateMark, port)
+}
+
+func (o *openwrtPlatform) setupNft(ctx context.Context) error {
+	_ = run(ctx, "nft", "delete", "table", "inet", "superwifi")
+	_ = run(ctx, "nft", "delete", "table", "inet", "superwifi_dns")
+	tmp := "/tmp/.bago-nft.rules"
+	if err := os.WriteFile(tmp, []byte(o.nftRuleset()), 0o600); err != nil {
+		return err
+	}
+	if err := run(ctx, "nft", "-f", tmp); err != nil {
+		return err
+	}
+	return os.Remove(tmp)
+}
+
+func (o *openwrtPlatform) setupTc(ctx context.Context) error {
+	lan := o.lanInterface
+	ifb := o.ifbDevice()
+	if o.manageRoot {
+		if err := run(ctx, "tc", "qdisc", "replace", "dev", lan, "root", "handle", "1:", "htb", "default", "10"); err != nil {
+			return fmt.Errorf("htb root qdisc missing on %s: %w", lan, err)
+		}
+	}
+	if err := run(ctx, "ip", "link", "add", "dev", ifb, "type", "ifb"); err != nil {
+		_ = err // already exists
+	}
+	if err := run(ctx, "ip", "link", "set", "dev", ifb, "up"); err != nil {
+		return err
+	}
+	if err := run(ctx, "tc", "qdisc", "replace", "dev", ifb, "root", "handle", "1:", "htb", "default", "10"); err != nil {
+		return fmt.Errorf("htb root qdisc missing on %s: %w", ifb, err)
+	}
+	if err := run(ctx, "ip", "link", "set", "dev", ifb, "txqueuelen", "1000"); err != nil {
+		return err
+	}
+	// arp tuning on the LAN bridge
+	_ = run(ctx, "sysctl", "-q", "-w", "net.ipv4.conf."+lan+".arp_ignore=1")
+	_ = run(ctx, "sysctl", "-q", "-w", "net.ipv4.conf."+lan+".arp_announce=2")
+	// mirror LAN ingress onto the IFB for download shaping
+	_ = run(ctx, "tc", "qdisc", "add", "dev", lan, "handle", "ffff:", "ingress")
+	_ = run(ctx, "tc", "filter", "add", "dev", lan, "parent", "ffff:", "protocol", "ip", "u32",
+		"match", "u32", "0", "0", "action", "mirred", "egress", "redirect", "dev", ifb)
+	return nil
+}
+
+func (o *openwrtPlatform) Setup(ctx context.Context) error {
+	if err := o.setupNft(ctx); err != nil {
+		return err
+	}
+	if err := o.applyCaptiveDNS(ctx); err != nil {
+		return err
+	}
+	return o.setupTc(ctx)
+}
+
+func (o *openwrtPlatform) Teardown(ctx context.Context) error {
+	_ = run(ctx, "nft", "delete", "table", "inet", "superwifi")
+	_ = run(ctx, "nft", "delete", "table", "inet", "superwifi_dns")
+	o.removeCaptiveDNS(ctx)
+	if o.manageRoot {
+		_ = run(ctx, "tc", "qdisc", "del", "dev", o.lanInterface, "root")
+		_ = run(ctx, "tc", "qdisc", "del", "dev", o.lanInterface, "ingress")
+	}
+	_ = run(ctx, "ip", "link", "del", "dev", o.ifbDevice())
+	return nil
+}
+
+func (o *openwrtPlatform) Admit(ctx context.Context, mac, ip string, ttl int) error {
+	if err := run(ctx, "nft", "add", "element", "inet", "superwifi", "authenticated",
+		"{", mac+" . "+ip, "timeout", strconv.Itoa(ttl)+"s", "}"); err != nil {
+		return err
+	}
+	return run(ctx, "nft", "add", "element", "inet", "superwifi", "authenticated_ips", "{", ip, "timeout", strconv.Itoa(ttl)+"s", "}")
+}
+
+func (o *openwrtPlatform) Release(ctx context.Context, mac, ip string) error {
+	_ = run(ctx, "nft", "delete", "element", "inet", "superwifi", "authenticated", "{", mac+" . "+ip, "}")
+	_ = run(ctx, "nft", "delete", "element", "inet", "superwifi", "authenticated_ips", "{", ip, "}")
+	return nil
+}
+
+func classHex(ip string) string {
+	octs := strings.Split(ip, ".")
+	if len(octs) != 4 {
+		return "10"
+	}
+	last, _ := strconv.ParseInt(octs[3], 10, 64)
+	return fmt.Sprintf("%x", (last+1)*16)
+}
+
+func (o *openwrtPlatform) Shape(ctx context.Context, ip string, s Shaper) error {
+	major := classHex(ip)
+	type lane struct {
+		dev  string
+		rate int
+	}
+	lanes := []lane{{o.lanInterface, s.UploadBps}, {o.ifbDevice(), s.DownloadBps}}
+	for _, l := range lanes {
+		class := fmt.Sprintf("1:%s", major)
+		rate := l.rate
+		if rate <= 0 {
+			rate = 100_000_000
+		}
+		if err := run(ctx, "tc", "class", "replace", "dev", l.dev, "parent", "1:", "classid", class, "htb",
+			"rate", fmt.Sprintf("%dbit", rate), "ceil", fmt.Sprintf("%dbit", rate), "burst", "32k", "cburst", "32k"); err != nil {
+			return err
+		}
+		if err := run(ctx, "tc", "qdisc", "replace", "dev", l.dev, "parent", class, "handle", major+":", "fq_codel"); err != nil {
+			if err := run(ctx, "tc", "qdisc", "replace", "dev", l.dev, "parent", class, "handle", major+":", "sfq"); err != nil {
+				return fmt.Errorf("(fq_codel or sfq) could not be attached under %s on %s: %w", class, l.dev, err)
+			}
+		}
+		if err := run(ctx, "tc", "filter", "replace", "dev", l.dev, "parent", "1:", "prio", "1",
+			"protocol", "ip", "u32", "ht", "800::", "match", "ip", "dst", ip+"/32", "classid", class); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (o *openwrtPlatform) Unshape(ctx context.Context, ip string) error {
+	major := classHex(ip)
+	for _, dev := range []string{o.lanInterface, o.ifbDevice()} {
+		_ = run(ctx, "tc", "qdisc", "del", "dev", dev, "parent", "1:"+major)
+	}
+	return nil
+}
+
+func (o *openwrtPlatform) Stats(ctx context.Context) (map[string]uint64, map[string]uint64) {
+	down, up := map[string]uint64{}, map[string]uint64{}
+	collect := func(dev string, out map[string]uint64) {
+		cmd := exec.CommandContext(ctx, "tc", "-s", "class", "show", "dev", dev)
+		raw, err := cmd.Output()
+		if err != nil {
+			return
+		}
+		var current string
+		for _, line := range strings.Split(string(raw), "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "class htb 1:") {
+				parts := strings.Fields(line)
+				current = strings.TrimPrefix(parts[2], "1:")
+			} else if strings.HasPrefix(line, "Sent") && current != "" {
+				// "Sent 123456 bytes ..."
+				if n, err := strconv.ParseUint(strings.Fields(line)[1], 10, 64); err == nil {
+					out[current] = n
+				}
+			}
+		}
+	}
+	collect(o.ifbDevice(), down)
+	collect(o.lanInterface, up)
+	return down, up
+}
+
+func (o *openwrtPlatform) Rebuild(ctx context.Context) error {
+	_ = run(ctx, "nft", "flush", "set", "inet", "superwifi", "authenticated")
+	_ = run(ctx, "nft", "flush", "set", "inet", "superwifi", "authenticated_ips")
+	return o.Setup(ctx)
+}
+
+// FamilyProviders maps provider keys to dnsmasq resolvers (family filter).
+var FamilyProviders = map[string]struct {
+	Label     string
+	Resolvers []string
+	DoH       string
+}{
+	"cleanbrowsing": {Label: "CleanBrowsing Family", Resolvers: []string{"185.228.168.168", "185.228.169.168"}, DoH: "https://doh.cleanbrowsing.org/dns-query"},
+	"cloudflare":   {Label: "Cloudflare", Resolvers: []string{"1.1.1.3"}, DoH: "https://cloudflare-dns.com"},
+	"adguard":      {Label: "AdGuard", Resolvers: []string{"94.140.14.15", "94.140.15.16"}, DoH: "https://dns.adguard-dns.com/dns-query"},
+	"opendns":      {Label: "OpenDNS FamilyShield", Resolvers: []string{"208.67.222.123", "208.67.220.123"}, DoH: "https://doh.opendns.com"},
+}
+
+// FamilyProviderValid guards against unknown providers.
+func FamilyProviderValid(key string) bool { _, ok := FamilyProviders[key]; return ok }
+
+func (o *openwrtPlatform) ApplyFamilyFilter(ctx context.Context, enabled bool, provider string) error {
+	conf := "/etc/dnsmasq.d/superwifi-family.conf"
+	if !enabled {
+		_ = os.Remove(conf)
+	} else {
+		p, ok := FamilyProviders[provider]
+		if !ok {
+			return fmt.Errorf("unknown family filter provider")
+		}
+		var b strings.Builder
+		for _, r := range p.Resolvers {
+			b.WriteString("server=" + r + "\n")
+		}
+		b.WriteString("server=" + p.DoH + "\n")
+		if err := os.MkdirAll("/etc/dnsmasq.d", 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(conf, []byte(b.String()), 0o644); err != nil {
+			return err
+		}
+	}
+	_ = run(ctx, "/etc/init.d/dnsmasq", "restart")
+	return nil
+}

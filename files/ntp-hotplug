@@ -1,0 +1,6 @@
+#!/bin/sh
+# /etc/hotplug.d/ntp/20-bago : mark wall time as trusted once ntpd reaches stratum.
+# bagod refuses to start unused cards until this marker (or the cloud's time) exists.
+[ "$ACTION" = "stratum" ] || exit 0
+mkdir -p /var/run/bago && chmod 700 /var/run/bago
+touch /var/run/bago/ntp-synced

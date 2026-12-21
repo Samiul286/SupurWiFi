@@ -1,0 +1,16 @@
+/* Old-phone and captive-window fixes carried over from the superwifi-bash portal (portal-src/README.md).
+   Loaded first so every later stylesheet can still override the look. */
+
+/* Colour lock: Android WebView (the captive-portal window), Chrome Auto Dark and Samsung Internet
+   force-darken pages that do NOT declare dark support, which left text unreadable and data "missing"
+   on Samsung phones. Declaring "light dark" (meta + here) makes them leave the page alone; the
+   page paints both of its own themes with explicit colours. The empty prefers-color-scheme block is
+   what Samsung Internet looks for as "site has its own dark styles": keep it. */
+html {color-scheme:light dark;-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+@media (prefers-color-scheme: dark) { html { color-scheme: light dark; } }
+
+/* HTML5 sectioning elements are unknown (inline) on the oldest WebViews */
+main, header, nav, section, footer, aside {display:block;}
+
+/* no grey flash on tap (old Android), pressed state is drawn by .is-pressed instead */
+* {-webkit-tap-highlight-color:rgba(0,0,0,0);}
