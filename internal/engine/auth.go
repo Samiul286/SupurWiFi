@@ -28,6 +28,9 @@ type AuthRequest struct {
         // IsLogin marks the commit pass: a missing customer password returns
         // password_required on login but plain denied on preview (verified live).
         IsLogin bool
+        // resolved carries an internally authenticated principal from Resume()
+        // so remembered logins never pass fake codes or password hashes.
+        resolved *principal
 }
 
 // AuthResult is a pipeline outcome.
@@ -66,9 +69,13 @@ func (e *Engine) Preview(req *AuthRequest) *AuthResult {
         if !e.AllowAuth(req.ClientIP, now) {
                 return e.rateLimited(req, now)
         }
-        pr, res := e.resolve(req, now)
-        if res != nil {
-                return res
+        pr := req.resolved
+        var res *AuthResult
+        if pr == nil {
+                pr, res = e.resolve(req, now)
+                if res != nil {
+                        return res
+                }
         }
         // an already-active session on this device for the same principal is
         // reported as connected (verified against the shipped binary)
@@ -76,14 +83,13 @@ func (e *Engine) Preview(req *AuthRequest) *AuthResult {
                 sess.PrincipalKind == pr.kind && sess.PrincipalID == pr.id {
                 return &AuthResult{Payload: e.sessionPayload(sess, pr, req.MAC, req.IP, now)}
         }
-        if pr.kind == "customer" && e.customerQuotaEnded(pr.customer, now) {
-                if !pr.customer.Active {
-                        return e.denied(req, "paused", "denied", now)
-                }
+        if pr.kind == "customer" {
                 if r, _ := e.Store.ActiveRestriction("", pr.customer.ID, req.MAC, now); r != nil {
                         return e.denied(req, "banned", "denied", now)
                 }
-                return &AuthResult{Payload: e.accountOnlyPayload(pr, req.MAC, req.IP, now)}
+                if reason := e.customerAccountOnlyReason(pr.customer, now); reason != "" {
+                        return &AuthResult{Payload: e.accountOnlyPayload(pr, req.MAC, req.IP, reason, now)}
+                }
         }
         if res := e.checkGates(req, pr, now, false); res != nil {
                 return res
@@ -105,10 +111,18 @@ func (e *Engine) Login(req *AuthRequest) *AuthResult {
         if !e.AllowAuth(req.ClientIP, now) {
                 return e.rateLimited(req, now)
         }
-        pr, res := e.resolve(req, now)
-        if res != nil {
-                return res
+        pr := req.resolved
+        var res *AuthResult
+        if pr == nil {
+                pr, res = e.resolve(req, now)
+                if res != nil {
+                        return res
+                }
         }
+        return e.loginResolved(req, pr, now)
+}
+
+func (e *Engine) loginResolved(req *AuthRequest, pr *principal, now time.Time) *AuthResult {
         if sess, err := e.Store.ActiveSessionByMAC(req.MAC); err == nil {
                 if sess.PrincipalKind == pr.kind && sess.PrincipalID == pr.id {
                         // same principal re-signing in: keep the live session
@@ -122,16 +136,15 @@ func (e *Engine) Login(req *AuthRequest) *AuthResult {
                 }
                 e.CloseSession(sess, "replaced", now)
         }
-        if pr.kind == "customer" && e.customerQuotaEnded(pr.customer, now) {
-                if !pr.customer.Active {
-                        return e.denied(req, "paused", "denied", now)
-                }
+        if pr.kind == "customer" {
                 if r, _ := e.Store.ActiveRestriction("", pr.customer.ID, req.MAC, now); r != nil {
                         return e.denied(req, "banned", "denied", now)
                 }
-                e.setAccountView(req.MAC, pr.customer.ID, now)
-                e.clearAccountLoggedOut(req.MAC)
-                return &AuthResult{Payload: e.accountOnlyPayload(pr, req.MAC, req.IP, now)}
+                if reason := e.customerAccountOnlyReason(pr.customer, now); reason != "" {
+                        e.setAccountViewReason(req.MAC, pr.customer.ID, reason, now)
+                        e.clearAccountLoggedOut(req.MAC)
+                        return &AuthResult{Payload: e.accountOnlyPayload(pr, req.MAC, req.IP, reason, now)}
+                }
         }
         if res := e.checkGates(req, pr, now, true); res != nil {
                 return res
@@ -152,23 +165,22 @@ func (e *Engine) Resume(req *AuthRequest) *AuthResult {
                 return e.rateLimited(req, now)
         }
         req.Kind = "remembered"
-        // resolve "remembered" to the concrete principal, then run the pipeline
+        // resolve "remembered" to the concrete principal, then commit directly
+        // without passing synthetic codes or password hashes back through resolve().
         pr, res := e.resolve(req, now)
         if res != nil {
                 return res
         }
         if pr.kind == "voucher" {
-                req.Kind = "voucher"
-                req.Code = "known"
                 if v := pr.voucher; v.BoundMAC != nil && *v.BoundMAC != req.MAC {
                         return e.denied(req, "mac_mismatch", "denied", now)
                 }
         } else {
-                req.Kind = "customer"
                 req.Username = pr.customer.Username
-                req.Password = pr.customer.PasswordHash // already authenticated by resolve()
         }
-        return e.Login(req)
+        req.Kind = pr.kind
+        req.resolved = pr
+        return e.loginResolved(req, pr, now)
 }
 
 // resolve maps credentials to a principal or a stop payload.
@@ -237,11 +249,17 @@ func (e *Engine) resolve(req *AuthRequest, now time.Time) (*principal, *AuthResu
 }
 
 func knownPassword(c *store.Customer, password string) bool {
-        // bcrypt with a 2a/2b hash; the remembered flow passes the hash itself
-        if strings.HasPrefix(password, "$2") && len(password) >= 50 {
-                return true
-        }
         return bcrypt.CompareHashAndPassword([]byte(c.PasswordHash), []byte(password)) == nil
+}
+
+func (e *Engine) customerAccountOnlyReason(c *store.Customer, now time.Time) string {
+        if !c.Active {
+                return "paused"
+        }
+        if e.customerQuotaEnded(c, now) {
+                return "exhausted"
+        }
+        return ""
 }
 
 func (e *Engine) customerQuotaEnded(c *store.Customer, now time.Time) bool {

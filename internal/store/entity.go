@@ -28,6 +28,8 @@ type PortalSettings struct {
 	AudioURL        string `json:"audio_url"`
 	AudioAutoplay   bool   `json:"audio_autoplay"`
 	Theme           string `json:"theme"`
+	SupportWhatsApp string `json:"support_whatsapp,omitempty"`
+	SupportEmail    string `json:"support_email,omitempty"`
 }
 
 // EntitySettings is entity.settings_json.

@@ -171,6 +171,8 @@ type portalConfigView struct {
         AudioURL        string `json:"audio_url"`
         AudioAutoplay   bool   `json:"audio_autoplay"`
         Theme           string `json:"theme"`
+        SupportWhatsApp string `json:"support_whatsapp,omitempty"`
+        SupportEmail    string `json:"support_email,omitempty"`
 }
 
 // portalConfig renders the branding block.
@@ -179,6 +181,7 @@ func (s *Server) portalConfig(w http.ResponseWriter) {
         writeJSON(w, http.StatusOK, portalConfigView{
                 Title: p.Title, ReminderEnabled: p.ReminderEnabled, ReminderText: p.ReminderText,
                 AudioURL: p.AudioURL, AudioAutoplay: p.AudioAutoplay, Theme: p.Theme,
+                SupportWhatsApp: p.SupportWhatsApp, SupportEmail: p.SupportEmail,
         })
 }
 

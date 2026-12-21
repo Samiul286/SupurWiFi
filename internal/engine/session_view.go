@@ -154,13 +154,16 @@ func (e *Engine) sessionSnapshot(sess *store.Session, pr *principal, mac, ip str
         return p
 }
 
-// accountOnlyPayload renders the read-only account snapshot for a quota-ended
-// customer without opening an internet session.
-func (e *Engine) accountOnlyPayload(pr *principal, mac, ip string, now time.Time) *Payload {
+// accountOnlyPayload renders the read-only account snapshot for a paused or
+// quota-ended customer without opening an internet session.
+func (e *Engine) accountOnlyPayload(pr *principal, mac, ip, reason string, now time.Time) *Payload {
+        if reason != "paused" {
+                reason = "exhausted"
+        }
         c := pr.customer
         p := e.basePayload(mac, ip, now)
         p.Decision = "stop"
-        p.Reason = "exhausted"
+        p.Reason = reason
         p.NextStep = "account_only"
         p.ReadOnly = true
         p.Kind = "customer"
@@ -177,7 +180,7 @@ func (e *Engine) accountOnlyPayload(pr *principal, mac, ip string, now time.Time
         p.MaxDevices = c.MaxDevices
         p.EligibleRemainingBytes = "0"
 
-        activeGrants, _, earliest := e.customerGrantsView(c, now)
+        activeGrants, remaining, earliest := e.customerGrantsView(c, now)
         allGrants, _ := e.Store.CustomerGrants(c.ID)
         shown := make([]*store.Grant, 0, len(allGrants))
         for _, g := range allGrants {
@@ -198,6 +201,14 @@ func (e *Engine) accountOnlyPayload(pr *principal, mac, ip string, now time.Time
                         }
                 }
                 p.ConsumedBytes = b2s(used)
+                if reason == "paused" {
+                        if GrantsHaveUnlimited(activeGrants) {
+                                p.Unlimited = true
+                                p.EligibleRemainingBytes = "0"
+                        } else {
+                                p.EligibleRemainingBytes = b2s(remaining)
+                        }
+                }
                 if !earliestStart.IsZero() {
                         p.TimeWindowStart = rfc3339(earliestStart)
                 }
@@ -241,7 +252,7 @@ func (e *Engine) Status(mac, ip string) *StatusResult {
         now := e.Now()
         sess, err := e.Store.ActiveSessionByMAC(mac)
         if err != nil {
-                if custID, ok := e.ActiveAccountView(mac); ok {
+                if custID, reason, ok := e.activeAccountView(mac); ok {
                         if c, err2 := e.Store.CustomerByID(custID); err2 == nil {
                                 pr := &principal{
                                         kind: "customer", id: c.ID, display: customerDisplay(c),
@@ -251,8 +262,8 @@ func (e *Engine) Status(mac, ip string) *StatusResult {
                                 return &StatusResult{
                                         Connected: false,
                                         ReadOnly:  true,
-                                        Reason:    "exhausted",
-                                        Session:   e.accountOnlyPayload(pr, mac, ip, now),
+                                        Reason:    reason,
+                                        Session:   e.accountOnlyPayload(pr, mac, ip, reason, now),
                                 }
                         }
                 }
@@ -297,13 +308,15 @@ func (e *Engine) principalOfSession(sess *store.Session) *principal {
 func (e *Engine) Logout(mac string) bool {
         now := e.Now()
         hadActive := false
+        wasCustomer := false
         if sess, err := e.Store.ActiveSessionByMAC(mac); err == nil {
                 hadActive = true
+                wasCustomer = sess.PrincipalKind == "customer"
                 e.CloseSession(sess, "logout", now)
         }
         hadView := e.hasAccountView(mac)
         e.clearAccountView(mac)
-        if hadView || (!hadActive && e.lastSessionIsCustomer(mac)) {
+        if hadView || wasCustomer || (!hadActive && e.lastSessionIsCustomer(mac)) {
                 e.markAccountLoggedOut(mac)
         }
         return true

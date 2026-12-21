@@ -364,7 +364,7 @@ func TestQuotaEndedUnboundCustomerAndGatesAndReplenish(t *testing.T) {
 		t.Fatalf("expected banned denial, got %v", resp)
 	}
 
-	// Paused quota-ended customer stays denied with paused.
+	// Paused customer enters read-only account view (stays offline, never denied as invalid).
 	pausedID := seedCustomer(t, st, "pausedu", "Pass12345", 2)
 	if _, err := st.Core.Exec(`update customer_account set active = 0 where id = ?`, pausedID); err != nil {
 		t.Fatal(err)
@@ -372,8 +372,183 @@ func TestQuotaEndedUnboundCustomerAndGatesAndReplenish(t *testing.T) {
 	_, resp = doJSON(t, srv, addr, http.MethodPost, "/api/login", map[string]any{
 		"kind": "customer", "username": "pausedu", "password": "Pass12345", "request_id": "r3",
 	})
-	if resp["decision"] != "stop" || resp["reason"] != "paused" || resp["read_only"] == true {
-		t.Fatalf("expected paused denial, got %v", resp)
+	if resp["decision"] != "stop" || resp["reason"] != "paused" || resp["next_step"] != "account_only" || resp["read_only"] != true {
+		t.Fatalf("expected paused read-only account view, got %v", resp)
+	}
+	if srv.Engine.ActiveSessionsCount() != 0 {
+		t.Fatalf("paused customer must stay offline")
+	}
+}
+
+func TestPausedCustomerReadOnlyAndUnpauseAndMidSessionPause(t *testing.T) {
+	srv, plat := newTestServer(t)
+	st := srv.Engine.Store
+	now := srv.Engine.Now()
+	addr := "127.0.0.1:40008"
+
+	custID := seedCustomer(t, st, "pausedbal", "Pass12345", 2)
+	if _, err := st.CreateGrant(custID, 5000, 30, 0, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Core.Exec(`update customer_account set active = 0 where id = ?`, custID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Preview is dry-run and preserves remaining balance visibility.
+	code, resp := doJSON(t, srv, addr, http.MethodPost, "/api/preview", map[string]any{
+		"kind": "customer", "username": "pausedbal", "password": "Pass12345", "request_id": "p1",
+	})
+	if code != 200 || resp["decision"] != "stop" || resp["reason"] != "paused" || resp["next_step"] != "account_only" || resp["read_only"] != true {
+		t.Fatalf("unexpected paused preview: %d %v", code, resp)
+	}
+	if resp["eligible_remaining_bytes"] != "5000" {
+		t.Fatalf("expected paused customer remaining balance 5000, got %v", resp["eligible_remaining_bytes"])
+	}
+	if _, stResp := doJSON(t, srv, addr, http.MethodGet, "/api/status", nil); stResp["read_only"] == true {
+		t.Fatalf("paused preview must not persist account view: %v", stResp)
+	}
+
+	// Login opens read-only view only — stays offline at kernel & session layer.
+	code, resp = doJSON(t, srv, addr, http.MethodPost, "/api/login", map[string]any{
+		"kind": "customer", "username": "pausedbal", "password": "Pass12345", "request_id": "p2",
+	})
+	if code != 200 || resp["reason"] != "paused" || resp["read_only"] != true || plat.admits != 0 || srv.Engine.ActiveSessionsCount() != 0 {
+		t.Fatalf("expected offline read-only login for paused customer: %d %v admits=%d", code, resp, plat.admits)
+	}
+	_, stResp := doJSON(t, srv, addr, http.MethodGet, "/api/status", nil)
+	if stResp["connected"] != false || stResp["read_only"] != true || stResp["reason"] != "paused" {
+		t.Fatalf("expected paused read-only status, got %v", stResp)
+	}
+	cp := doCapport(t, srv, addr, "/api/capport")
+	if cp["captive"] != true {
+		t.Fatalf("expected captive=true for paused customer, got %v", cp)
+	}
+	code, devResp := doJSON(t, srv, addr, http.MethodGet, "/api/devices", nil)
+	if code != 200 || devResp["read_only"] != true || devResp["can_manage_devices"] != false {
+		t.Fatalf("expected read-only devices for paused customer: %d %v", code, devResp)
+	}
+	code, _ = doJSON(t, srv, addr, http.MethodPost, "/api/devices", map[string]any{"name": "Tab", "device_type": "tablet"})
+	if code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 mutating devices while paused, got %d", code)
+	}
+
+	// Un-pausing clears read-only view without silently opening a session.
+	if _, err := st.Core.Exec(`update customer_account set active = 1 where id = ?`, custID); err != nil {
+		t.Fatal(err)
+	}
+	_, stResp = doJSON(t, srv, addr, http.MethodGet, "/api/status", nil)
+	if stResp["connected"] != false || stResp["read_only"] == true || srv.Engine.ActiveSessionsCount() != 0 {
+		t.Fatalf("expected read-only cleared on unpause without auto-connect, got %v", stResp)
+	}
+
+	// Now login connects; pausing mid-session transitions back to paused read-only view.
+	_, resp = doJSON(t, srv, addr, http.MethodPost, "/api/login", map[string]any{
+		"kind": "customer", "username": "pausedbal", "password": "Pass12345", "request_id": "p3",
+	})
+	if resp["decision"] != "continue" || plat.admits != 1 {
+		t.Fatalf("expected connected after unpause, got %v admits=%d", resp, plat.admits)
+	}
+	if _, err := st.Core.Exec(`update customer_account set active = 0 where id = ?`, custID); err != nil {
+		t.Fatal(err)
+	}
+	srv.Engine.Tick()
+	if srv.Engine.ActiveSessionsCount() != 0 {
+		t.Fatalf("expected active session closed when paused")
+	}
+	_, stResp = doJSON(t, srv, addr, http.MethodGet, "/api/status", nil)
+	if stResp["connected"] != false || stResp["read_only"] != true || stResp["reason"] != "paused" {
+		t.Fatalf("expected paused read-only view after mid-session pause, got %v", stResp)
+	}
+}
+
+func TestRememberedAccountAndVoucherConnectAndPasswordHashRejected(t *testing.T) {
+	srv, plat := newTestServer(t)
+	st := srv.Engine.Store
+	now := srv.Engine.Now()
+	custAddr := "127.0.0.1:40009"
+	vouchAddr := "127.0.0.1:40010"
+
+	custID := seedCustomer(t, st, "remuser", "Pass12345", 2)
+	if _, err := st.CreateGrant(custID, 5000, 30, 0, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	c, err := st.CustomerByID(custID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Security: raw bcrypt hash must NOT authenticate via password field.
+	_, resp := doJSON(t, srv, custAddr, http.MethodPost, "/api/login", map[string]any{
+		"kind": "customer", "username": "remuser", "password": c.PasswordHash, "request_id": "sec1",
+	})
+	if resp["decision"] != "stop" || resp["reason"] != "invalid_credentials" {
+		t.Fatalf("raw bcrypt hash must be rejected, got %v", resp)
+	}
+
+	// Initial customer login -> kick (not explicit logout) -> remembered preview + resume works!
+	_, resp = doJSON(t, srv, custAddr, http.MethodPost, "/api/login", map[string]any{
+		"kind": "customer", "username": "remuser", "password": "Pass12345", "request_id": "rc1",
+	})
+	if resp["decision"] != "continue" {
+		t.Fatalf("expected initial customer login continue, got %v", resp)
+	}
+	macCust, _ := plat.DeviceIdent(custAddr)
+	if err := srv.Engine.KickByMAC(macCust); err != nil {
+		t.Fatal(err)
+	}
+	_, known := doJSON(t, srv, custAddr, http.MethodGet, "/api/known-device", nil)
+	if known["known"] != true {
+		t.Fatalf("expected customer device remembered after kick, got %v", known)
+	}
+	_, resp = doJSON(t, srv, custAddr, http.MethodPost, "/api/preview", map[string]any{
+		"kind": "remembered", "request_id": "rc2",
+	})
+	if resp["decision"] != "ready" || resp["kind"] != "customer" {
+		t.Fatalf("expected remembered customer preview ready, got %v", resp)
+	}
+	_, resp = doJSON(t, srv, custAddr, http.MethodPost, "/api/resume", map[string]any{
+		"kind": "remembered", "request_id": "rc3",
+	})
+	if resp["decision"] != "continue" || resp["kind"] != "customer" {
+		t.Fatalf("expected remembered customer resume continue, got %v", resp)
+	}
+
+	// Explicit logout from an active customer session blocks auto-resume.
+	doJSON(t, srv, custAddr, http.MethodPost, "/api/logout", map[string]any{})
+	_, known = doJSON(t, srv, custAddr, http.MethodGet, "/api/known-device", nil)
+	if known["known"] != false {
+		t.Fatalf("expected known=false after active customer logout, got %v", known)
+	}
+	_, resp = doJSON(t, srv, custAddr, http.MethodPost, "/api/resume", map[string]any{
+		"kind": "remembered", "request_id": "rc4",
+	})
+	if resp["decision"] != "stop" {
+		t.Fatalf("expected remembered resume denied after customer logout, got %v", resp)
+	}
+
+	// Remembered voucher preview + resume also works (previously broken with code="known").
+	seedVoucher(t, st, "99887766", 5000, 0)
+	_, resp = doJSON(t, srv, vouchAddr, http.MethodPost, "/api/login", map[string]any{
+		"kind": "voucher", "voucher_code": "99887766", "request_id": "rv1",
+	})
+	if resp["decision"] != "continue" {
+		t.Fatalf("expected voucher login continue, got %v", resp)
+	}
+	macVouch, _ := plat.DeviceIdent(vouchAddr)
+	if err := srv.Engine.KickByMAC(macVouch); err != nil {
+		t.Fatal(err)
+	}
+	_, resp = doJSON(t, srv, vouchAddr, http.MethodPost, "/api/preview", map[string]any{
+		"kind": "remembered", "request_id": "rv2",
+	})
+	if resp["decision"] != "ready" || resp["kind"] != "voucher" {
+		t.Fatalf("expected remembered voucher preview ready, got %v", resp)
+	}
+	_, resp = doJSON(t, srv, vouchAddr, http.MethodPost, "/api/resume", map[string]any{
+		"kind": "remembered", "request_id": "rv3",
+	})
+	if resp["decision"] != "continue" || resp["kind"] != "voucher" {
+		t.Fatalf("expected remembered voucher resume continue, got %v", resp)
 	}
 }
 

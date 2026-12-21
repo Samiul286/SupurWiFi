@@ -147,7 +147,7 @@
     classNames(byID('info-box')).remove('show');
     visible('default-note', !key);
     if(state.preview && key){if(error){state.connectFailed=true;text('connect-label',t('connect_retry'));}visible('session-notice',false);connectionFeedback(key,error);return;}
-    if(state.accountOnly && state.session && state.session.kind==='customer'){visible('session-notice',true);text('session-notice',t(key||'quota_ended_account_notice'));return;}
+    if(state.accountOnly && state.session && state.session.kind==='customer'){visible('session-notice',true);text('session-notice',t(key||accountOnlyKey('notice')));return;}
     visible('session-notice',!!key && !!state.session);
     text('session-notice',key?t(key):'');
     if (!key) return;
@@ -160,7 +160,7 @@
     byID('mode-voucher').disabled = yes;
     byID('mode-customer').disabled = yes;
     byID('submit-btn').setAttribute('aria-busy', yes ? 'true' : 'false');
-    text('submit-btn', yes ? t('msg_auth') : t('submit_text'));
+    text('submit-label', yes ? t('msg_auth') : t('submit_text'));
     visible('cancel-login', yes);
   }
   function setKind(kind) {
@@ -390,7 +390,7 @@
       byID('time-gauge-value').parentNode.setAttribute('data-remaining-level',remainingLevel(timePercent));
       var timeGauge=byID('time-gauge-fill');if(timeGauge)timeGauge.setAttribute('stroke-dasharray',timePercent===null?'0 100.53':(timePercent*1.0053)+' 100.53');
       var balanceWarnings=[];
-      if(readOnlyCustomer){balanceWarnings.push(t('quota_ended_badge'));}
+      if(readOnlyCustomer){balanceWarnings.push(t(accountOnlyKey('badge')));}
       else{if(!isUnlim&&totNum>0&&pctRem<=15)balanceWarnings.push(t('balance_low'));if(timePercent!==null&&timePercent<=15)balanceWarnings.push(t('validity_low'));var closesAt=Date.parse(session.schedule_closes_at);if(isFinite(closesAt)&&isFinite(timeNow)&&closesAt-timeNow<=30*60000)balanceWarnings.push(t('schedule_closing')+' '+date(session.schedule_closes_at));}
       text('balance-alert',balanceWarnings.join(' · '));visible('balance-alert',balanceWarnings.length>0);
     }
@@ -433,7 +433,7 @@
     text('palette-sub-text', t(palette === 'emerald' ? 'palette_emerald' : (palette === 'graphite-amber' ? 'palette_amber' : 'palette_indigo')));
     text('palette-btn-text', t('btn_switch'));
     byID('password-toggle').setAttribute('aria-label',t(byID('password').type==='password'?'show_password':'hide_password'));
-    storage('swLang', language); busy(state.busy); if (state.accountOnly) notice('quota_ended_account_notice', false); render();
+    storage('swLang', language); busy(state.busy); if (state.accountOnly) notice(accountOnlyKey('notice'), false); render();
     if (devicesState && devicesState.result) renderDevices();
   }
   function applyPalette() {
@@ -465,13 +465,19 @@
     // Local previews stay open; the daily consumption remains visible on real portals too.
     // Native captive windows detect authorized traffic through their own connectivity checks.
   }
+  function accountOnlyKey(part) {
+    var paused = state.session && state.session.reason === 'paused';
+    if (part === 'badge') return paused ? 'paused_badge' : 'quota_ended_badge';
+    if (part === 'devices') return paused ? 'paused_devices_note' : 'quota_ended_devices_note';
+    return paused ? 'paused_account_notice' : 'quota_ended_account_notice';
+  }
   function enterAccountOnly(decision) {
     if (!decision || decision.kind !== 'customer') return;
     window.clearTimeout(state.countdown); state.countdown=null; state.countdownCancelled=true;
     state.session = decision; state.connected = false; state.preview=false; state.accountOnly=true;
     state.attempt = null; state.request = null; state.switchConfirmation=false;
     byID('password').value='';resetBindingChallenge();
-    busy(false); notice('quota_ended_account_notice', false); render(); schedulePoll();
+    busy(false); notice(accountOnlyKey('notice'), false); render(); schedulePoll();
     if(classNames(byID('tab-connections')).contains('active'))openConnections();
   }
   function sendAttempt() {
@@ -530,7 +536,7 @@
   function confirmConnection(){
     if(!state.preview || state.busy || !state.attempt)return;
     window.clearTimeout(state.countdown);state.countdownCancelled=true;
-    if(!state.attempt.confirmed){state.attempt.payload.request_id=api.requestID();if(state.switchConfirmation)state.attempt.payload.confirm_switch=true;state.attempt.confirmed=true;}
+    if(!state.attempt.confirmed){state.attempt.payload.request_id=api.requestID();if(state.attempt.operation==='resume')state.attempt.payload.kind='remembered';if(state.switchConfirmation)state.attempt.payload.confirm_switch=true;state.attempt.confirmed=true;}
     busy(true); render();notice('connection_connecting',false);sendAttempt();
   }
   function normalizedCode(value) {
@@ -591,7 +597,7 @@
               enterAccountOnly(result.session);
             } else {
               state.session = result.session;
-              notice('quota_ended_account_notice', false);
+              notice(accountOnlyKey('notice'), false);
               render();
               if (classNames(byID('tab-connections')).contains('active')) openConnections();
               schedulePoll();
@@ -659,7 +665,9 @@
   }
   var connectionItems=[];
   function showTab(target){
-    each(document.querySelectorAll('.tab-btn'),function(button){var active=button.getAttribute('data-target')===(target==='tab-taafi'?'tab-about':target);classNames(button)[active?'add':'remove']('active');button.setAttribute('aria-pressed',active?'true':'false');});
+    var hasTaafiBtn=!!document.querySelector('.bottom-nav:not(.guest-nav) [data-target="tab-taafi"]');
+    var navTarget=(target==='tab-taafi' && !hasTaafiBtn)?'tab-about':target;
+    each(document.querySelectorAll('.tab-btn'),function(button){var active=button.getAttribute('data-target')===navTarget;classNames(button)[active?'add':'remove']('active');button.setAttribute('aria-pressed',active?'true':'false');});
     each(document.querySelectorAll('.tab-content'),function(page){classNames(page)[page.id===target?'add':'remove']('active');});
     byID('connections-modal').setAttribute('aria-hidden',target==='tab-connections'?'false':'true');
     window.scrollTo(0,0);
@@ -797,7 +805,7 @@
     text('devices-allowed',t('devices_allowed_line').replace('{max}',result.max_registered_devices).replace('{used}',result.registered_devices));
     var slots=byID('devices-slots');slots.textContent='';
     for(var i=0;i<result.max_registered_devices && i<12;i++){var slot=document.createElement('span');slot.className='ds-slot'+(i<result.registered_devices?' used':'');slots.appendChild(slot);}
-    text('devices-role-note',t(readOnly?'quota_ended_devices_note':(manager?'primary_management_note':'secondary_management_note')));visible('devices-role-note',true);
+    text('devices-role-note',t(readOnly?accountOnlyKey('devices'):(manager?'primary_management_note':'secondary_management_note')));visible('devices-role-note',true);
     visible('add-device',manager && result.available_slots>0);
     visible('device-limit-note',manager && result.available_slots<=0);
     if(!manager)closeDeviceEditor();
@@ -829,7 +837,11 @@
       if(sessions.length){
         var down=0,up=0;each(sessions,function(item){down+=Number(item.download_bytes||0);up+=Number(item.upload_bytes||0);});
         var usage=document.createElement('div');usage.className='dc-usage';
-        each([['used_down_label',down,'down'],['used_up_label',up,'up']],function(row){var cell=document.createElement('span');cell.className='dc-use '+row[2];var label=document.createElement('span');label.textContent=t(row[0]);var value=document.createElement('strong');writeAmount(value,bytes(row[1]));cell.appendChild(label);cell.appendChild(value);usage.appendChild(cell);});
+        each([['used_down_label','↓ '+bytes(down),'down'],['used_up_label','↑ '+bytes(up),'up']],function(row){var cell=document.createElement('span');cell.className='dc-use '+row[2];var label=document.createElement('span');label.className='dc-use-lbl';label.textContent=t(row[0]);var value=document.createElement('strong');value.className='dc-use-val';writeAmount(value,row[1]);cell.appendChild(label);cell.appendChild(value);usage.appendChild(cell);});
+        var roleCell=document.createElement('span');roleCell.className='dc-use role';
+        var roleLbl=document.createElement('span');roleLbl.className='dc-use-lbl';roleLbl.textContent=language==='bn'?'ভূমিকা':'ROLE';
+        var roleVal=document.createElement('strong');roleVal.className='dc-use-val';roleVal.textContent=device.device_role==='primary'?(language==='bn'?'প্রধান':'Primary'):(language==='bn'?'সহায়ক':'Secondary');
+        roleCell.appendChild(roleLbl);roleCell.appendChild(roleVal);usage.appendChild(roleCell);
         card.appendChild(usage);
       }
       if(manager){
@@ -933,7 +945,10 @@
   activate(byID('lang-toggle'), function () { language = language === 'bn' ? 'en' : 'bn'; applyLanguage(); });
   activate(byID('copy-mac'), function () { copy(byID('mac-display').textContent,'connections-message'); });
   activate(byID('more-copy-mac'), function () { copy(byID('more-mac-display').textContent,'more-copy-status'); });
-  activate(byID('copy-wa'), function () { copy('+201031527903','contact-message'); });
+  activate(byID('copy-wa'), function () {
+    var wa = (presentation && presentation.support_whatsapp) ? presentation.support_whatsapp.replace(/[\s()-]+/g, '') : '';
+    copy(wa,'contact-message');
+  });
   var presentation=null;
   var audioPlayed=false;
   var audioFailed=false;
@@ -971,6 +986,17 @@
       palette = value.theme === 'graphite-amber' ? 'graphite-amber' : 'modern-indigo';
       applyPalette();
     }
+    var waVal = (value.support_whatsapp || '').replace(/^\s+|\s+$/g, '');
+    var emailVal = (value.support_email || '').replace(/^\s+|\s+$/g, '');
+    if (waVal) text('contact-wa-text', waVal);
+    if (emailVal) {
+      text('contact-email-text', emailVal);
+      var emailEl = byID('contact-email');
+      if (emailEl) emailEl.setAttribute('href', 'mailto:' + emailVal);
+    }
+    visible('copy-wa', !!waVal);
+    visible('contact-email', !!emailVal);
+    visible('contact-group', !!(waVal || emailVal));
   });
   /* Reminder ticker (from the bash portal): one line scrolling sideways like a news ticker.
      The track holds the messages twice and the CSS animation moves it by exactly half its width,

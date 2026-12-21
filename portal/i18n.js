@@ -353,7 +353,10 @@
       "done": "Done",
       "quota_ended_badge": "Quota ended · Read-only",
       "quota_ended_account_notice": "Your quota has ended — internet access is off, but you can review your data, plans, and devices here.",
-      "quota_ended_devices_note": "Read-only view: your quota has ended and internet access is off. Device management returns once you have balance and connect."
+      "quota_ended_devices_note": "Read-only view: your quota has ended and internet access is off. Device management returns once you have balance and connect.",
+      "paused_badge": "Account paused · Read-only",
+      "paused_account_notice": "This account is paused — internet access is off, but you can review your data, plans, and devices here.",
+      "paused_devices_note": "Read-only view: this account is paused and internet access is off. Device management returns once the account is active and connected."
     },
     bn: {
       "daily_overview": "দৈনিক ব্যবহার",
@@ -707,7 +710,10 @@
       "done": "সম্পন্ন",
       "quota_ended_badge": "কোটা শেষ · শুধুমাত্র পঠনযোগ্য",
       "quota_ended_account_notice": "আপনার কোটা শেষ হয়ে গেছে — ইন্টারনেট সংযোগ বন্ধ আছে, তবে আপনি এখান থেকে আপনার ডেটা, প্ল্যান ও ডিভাইস দেখতে পারবেন।",
-      "quota_ended_devices_note": "শুধুমাত্র দেখার মোড: আপনার কোটা শেষ হয়ে গেছে এবং ইন্টারনেট সংযোগ বন্ধ আছে। ব্যালেন্স যোগ করে সংযুক্ত হলেই আবার ডিভাইস পরিচালনা করতে পারবেন।"
+      "quota_ended_devices_note": "শুধুমাত্র দেখার মোড: আপনার কোটা শেষ হয়ে গেছে এবং ইন্টারনেট সংযোগ বন্ধ আছে। ব্যালেন্স যোগ করে সংযুক্ত হলেই আবার ডিভাইস পরিচালনা করতে পারবেন।",
+      "paused_badge": "অ্যাকাউন্ট স্থগিত · শুধুমাত্র পঠনযোগ্য",
+      "paused_account_notice": "এই অ্যাকাউন্টটি স্থগিত আছে — ইন্টারনেট সংযোগ বন্ধ আছে, তবে আপনি এখান থেকে আপনার ডেটা, প্ল্যান ও ডিভাইস দেখতে পারবেন।",
+      "paused_devices_note": "শুধুমাত্র দেখার মোড: এই অ্যাকাউন্টটি স্থগিত এবং ইন্টারনেট সংযোগ বন্ধ আছে। অ্যাকাউন্ট চালু করে সংযুক্ত হলেই আবার ডিভাইস পরিচালনা করতে পারবেন।"
     }
   };
   global.SuperWiFiMessages = messages;

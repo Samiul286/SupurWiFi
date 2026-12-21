@@ -340,6 +340,8 @@ type portalConfigView struct {
         AudioURL        string `json:"audio_url"`
         AudioAutoplay   bool   `json:"audio_autoplay"`
         Theme           string `json:"theme"`
+        SupportWhatsApp string `json:"support_whatsapp"`
+        SupportEmail    string `json:"support_email"`
 }
 
 func (s *Server) portalGet(w http.ResponseWriter, r *http.Request) {
@@ -347,6 +349,7 @@ func (s *Server) portalGet(w http.ResponseWriter, r *http.Request) {
         writeJSON(w, http.StatusOK, portalConfigView{
                 Title: p.Title, ReminderEnabled: p.ReminderEnabled, ReminderText: p.ReminderText,
                 AudioURL: p.AudioURL, AudioAutoplay: p.AudioAutoplay, Theme: p.Theme,
+                SupportWhatsApp: p.SupportWhatsApp, SupportEmail: p.SupportEmail,
         })
 }
 
@@ -358,12 +361,22 @@ func (s *Server) portalPut(w http.ResponseWriter, r *http.Request) {
                 AudioURL        string `json:"audio_url"`
                 AudioAutoplay   bool   `json:"audio_autoplay"`
                 Theme           string `json:"theme"`
+                SupportWhatsApp string `json:"support_whatsapp"`
+                SupportEmail    string `json:"support_email"`
         }
         if err := decodeBody(r, &body); err != nil {
                 writeJSONError(w, http.StatusBadRequest, "invalid_input")
                 return
         }
-        if len(body.Title) > 120 || len(body.ReminderText) > 600 {
+        body.Title = strings.TrimSpace(body.Title)
+        body.ReminderText = strings.TrimSpace(body.ReminderText)
+        body.SupportWhatsApp = strings.TrimSpace(body.SupportWhatsApp)
+        body.SupportEmail = strings.TrimSpace(body.SupportEmail)
+        if len(body.Title) > 120 || len(body.ReminderText) > 600 || len(body.SupportWhatsApp) > 40 || len(body.SupportEmail) > 120 {
+                writeJSONError(w, http.StatusBadRequest, "invalid_input")
+                return
+        }
+        if body.SupportEmail != "" && !strings.Contains(body.SupportEmail, "@") {
                 writeJSONError(w, http.StatusBadRequest, "invalid_input")
                 return
         }
@@ -374,6 +387,7 @@ func (s *Server) portalPut(w http.ResponseWriter, r *http.Request) {
         ent.Settings.Portal = store.PortalSettings{
                 Title: body.Title, ReminderEnabled: body.ReminderEnabled, ReminderText: body.ReminderText,
                 AudioURL: body.AudioURL, AudioAutoplay: body.AudioAutoplay, Theme: body.Theme,
+                SupportWhatsApp: body.SupportWhatsApp, SupportEmail: body.SupportEmail,
         }
         if err := s.Engine.Store.SaveSettings(ent.Settings); err != nil {
                 writeJSONError(w, http.StatusInternalServerError, "backend_unavailable")
@@ -383,6 +397,7 @@ func (s *Server) portalPut(w http.ResponseWriter, r *http.Request) {
         result := portalConfigView{
                 Title: body.Title, ReminderEnabled: body.ReminderEnabled, ReminderText: body.ReminderText,
                 AudioURL: body.AudioURL, AudioAutoplay: body.AudioAutoplay, Theme: body.Theme,
+                SupportWhatsApp: body.SupportWhatsApp, SupportEmail: body.SupportEmail,
         }
         writeJSON(w, http.StatusOK, map[string]any{"applied": true, "result": result, "saved": true})
 }

@@ -52,6 +52,7 @@ type Engine struct {
 
 type accountView struct {
         customerID string
+        reason     string // "exhausted" | "paused"
         enteredAt  time.Time
         revisitAt  time.Time
 }
@@ -371,8 +372,8 @@ func (e *Engine) CloseSession(sess *store.Session, reason string, now time.Time)
         defer cancel()
         _ = e.Plat.Release(ctx, sess.DeviceMAC, sess.DeviceIP)
         _ = e.Plat.Unshape(ctx, sess.DeviceIP)
-        if sess.PrincipalKind == "customer" && reason == "exhausted" {
-                e.setAccountView(sess.DeviceMAC, sess.PrincipalID, now)
+        if sess.PrincipalKind == "customer" && (reason == "exhausted" || reason == "paused") {
+                e.setAccountViewReason(sess.DeviceMAC, sess.PrincipalID, reason, now)
                 e.clearAccountLoggedOut(sess.DeviceMAC)
         } else {
                 e.clearAccountView(sess.DeviceMAC)
@@ -383,16 +384,19 @@ func (e *Engine) CloseSession(sess *store.Session, reason string, now time.Time)
         e.Log.Printf("session %s closed (%s)", sess.ID, reason)
 }
 
-func (e *Engine) setAccountView(mac, customerID string, now time.Time) {
+func (e *Engine) setAccountViewReason(mac, customerID, reason string, now time.Time) {
         if mac == "" || customerID == "" {
                 return
+        }
+        if reason != "paused" {
+                reason = "exhausted"
         }
         revisit := e.Revisit(nil, now)
         e.mu.Lock()
         if e.accountViews == nil {
                 e.accountViews = map[string]accountView{}
         }
-        e.accountViews[mac] = accountView{customerID: customerID, enteredAt: now, revisitAt: revisit}
+        e.accountViews[mac] = accountView{customerID: customerID, reason: reason, enteredAt: now, revisitAt: revisit}
         e.mu.Unlock()
 }
 
@@ -440,42 +444,50 @@ func (e *Engine) lastSessionIsCustomer(mac string) bool {
 }
 
 // ActiveAccountView returns the customer ID when this device holds a valid
-// read-only account view (quota-ended customer, no internet session).
+// read-only account view (paused or quota-ended customer, no internet session).
 func (e *Engine) ActiveAccountView(mac string) (string, bool) {
+        custID, _, ok := e.activeAccountView(mac)
+        return custID, ok
+}
+
+func (e *Engine) activeAccountView(mac string) (string, string, bool) {
         now := e.Now()
         e.mu.Lock()
         view, ok := e.accountViews[mac]
         e.mu.Unlock()
         if !ok {
-                return "", false
+                return "", "", false
         }
         if now.After(view.revisitAt) {
                 e.clearAccountView(mac)
-                return "", false
+                return "", "", false
         }
         // Scope read-only views strictly to customer principals: if a voucher/card
         // session started on this dual-bound MAC at or after entering this view,
-        // never surface the customer's quota-ended state.
+        // never surface the customer's read-only state.
         if last, err := e.Store.LastSessionOfMAC(mac); err == nil && last.PrincipalKind != "customer" {
                 if !view.enteredAt.After(last.StartedAt) {
                         e.clearAccountView(mac)
-                        return "", false
+                        return "", "", false
                 }
         }
         c, err := e.Store.CustomerByID(view.customerID)
-        if err != nil || !c.Active {
+        if err != nil {
                 e.clearAccountView(mac)
-                return "", false
+                return "", "", false
         }
         if r, _ := e.Store.ActiveRestriction("", c.ID, mac, now); r != nil {
                 e.clearAccountView(mac)
-                return "", false
+                return "", "", false
         }
-        if grants, remaining, _ := e.customerGrantsView(c, now); len(grants) > 0 && (GrantsHaveUnlimited(grants) || remaining > 0) {
-                e.clearAccountView(mac)
-                return "", false
+        if !c.Active {
+                return c.ID, "paused", true
         }
-        return c.ID, true
+        if e.customerQuotaEnded(c, now) {
+                return c.ID, "exhausted", true
+        }
+        e.clearAccountView(mac)
+        return "", "", false
 }
 
 // CloseMAC ends any active session on a device.

@@ -26,7 +26,7 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 const ICONS = {
   home: 'M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5',
   card: 'M3 6h18v12H3zM3 10h18M7 15h4',
-  users: 'M17 20v-1.5a4.5 4.5 0 0 0-9 0V20M12.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M20 20v-1a3.5 3.5 0 0 0-2.5-3.4',
+  users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 0-8 0 4 4 0 0 0 8 0M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
   wifi: 'M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01',
   more: 'M4 6h16M4 12h16M4 18h16',
   chev: 'M9 6l6 6-6 6',
@@ -62,6 +62,11 @@ const ICONS = {
   up: 'M12 20V8M7 13l5-5 5 5M5 4h14',
   chart: 'M4 20h16M7 16v-5M12 16V5M17 16v-8',
   gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.5a7.5 7.5 0 0 1 15 0',
+  lock: 'M5 11h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM8 11V7a4 4 0 0 1 8 0v4',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
+  eyeOff: 'M17.9 17.9A10.1 10.1 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 4.1-5.1M9.9 5.2A9.9 9.9 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M3 3l18 18',
+  arrowR: 'M5 12h14M13 6l6 6-6 6',
 };
 function icon(name, size = 22) {
   const s = document.createElementNS(SVGNS, 'svg');
@@ -223,18 +228,43 @@ const group_ = (label, ...kids) => h('section', { class: 'group' }, label && h('
 // ---------- login ----------
 function showLogin() {
   me = null;
+  delete document.body.dataset.page;
   if (fas.hosted && fas.mode !== 'fas') return showChooser();
   if (fas.on) return showFasLogin();
-  const err = errBox();
-  const u = h('input', { name: 'u', autocomplete: 'username', autocapitalize: 'none', required: true, dir: 'ltr' });
-  const p = h('input', { name: 'p', type: 'password', autocomplete: 'current-password', required: true, dir: 'ltr' });
-  const switchBtn = (fas.canLocalFAS || externalFasUrl()) && h('button', { type: 'button', class: 'btn plain block', onclick: showChooser }, T('Change connection mode'));
-  const form = h('form', { onsubmit: async (ev) => {
+  const err = h('div', { class: 'al-err', role: 'alert' });
+  const u = h('input', { name: 'u', placeholder: T('Username'), autocomplete: 'username', autocapitalize: 'none', required: true, dir: 'ltr' });
+  const p = h('input', { name: 'p', type: 'password', placeholder: T('Password'), autocomplete: 'current-password', required: true, dir: 'ltr' });
+  const eyeBtn = h('button', { type: 'button', class: 'al-eye', 'aria-label': T('Password'), 'aria-pressed': 'false', onclick: () => {
+    const show = p.type === 'password';
+    p.type = show ? 'text' : 'password';
+    eyeBtn.setAttribute('aria-pressed', String(show));
+    eyeBtn.replaceChildren(icon(show ? 'eyeOff' : 'eye', 20));
+  } }, icon('eye', 20));
+  const submitLabel = h('span', {}, T('Sign in'));
+  const submitBtn = h('button', { type: 'submit', class: 'al-submit' }, submitLabel, icon('arrowR', 19));
+  const switchBtn = (fas.canLocalFAS || externalFasUrl()) && h('div', { class: 'al-foot' },
+    h('button', { type: 'button', class: 'al-mode', onclick: showChooser }, T('Change connection mode')));
+  const wrapField = (label, input, extra) => h('label', { class: 'al-field' },
+    h('span', { class: 'al-lbl' }, label),
+    h('span', { class: 'al-input-wrap' + (extra ? ' has-eye' : '') },
+      h('span', { class: 'al-ic' }, icon(input === u ? 'user' : 'lock', 19)), input, extra || null));
+  const form = h('form', { class: 'al-form', onsubmit: async (ev) => {
     ev.preventDefault(); err.textContent = '';
-    try { const r = await call('POST', '/auth/login', { username: u.value.trim(), password: p.value }); csrf = r.csrf_token; await boot(); } catch (e) { err.textContent = msg(e); }
-  } }, field(T('Username'), u), field(T('Password'), p), h('button', { type: 'submit', class: 'btn block' }, T('Sign in')), err, switchBtn);
-  document.getElementById('app').replaceChildren(h('div', { class: 'login' },
-    h('div', { class: 'mark' }, icon('wifi', 38)), h('div', { class: 'head' }, h('h1', {}, T('Network dashboard')), h('p', { class: 'muted' }, T('Cards, subscribers and online users in one place'))), form));
+    submitBtn.disabled = true; submitBtn.setAttribute('aria-busy', 'true');
+    try { const r = await call('POST', '/auth/login', { username: u.value.trim(), password: p.value }); csrf = r.csrf_token; await boot(); }
+    catch (e) { err.textContent = msg(e); }
+    finally { submitBtn.disabled = false; submitBtn.setAttribute('aria-busy', 'false'); }
+  } }, wrapField(T('Username'), u), wrapField(T('Password'), p, eyeBtn), err, submitBtn);
+  const top = h('div', { class: 'al-brand' },
+    h('span', { class: 'al-logo', 'aria-hidden': 'true' }, 'S'),
+    h('strong', {}, 'SuperWiFi'));
+  const card = h('div', { class: 'al-card' },
+    h('div', { class: 'al-emblem', 'aria-hidden': 'true' }, icon('wifi', 32)),
+    h('h1', { class: 'al-title' }, T('Network dashboard')),
+    h('p', { class: 'al-sub' }, T('Cards, subscribers and online users in one place')),
+    form, switchBtn || null);
+  document.getElementById('app').replaceChildren(h('div', { class: 'login admin-login' }, top, card,
+    h('p', { class: 'al-credit', dir: 'ltr' }, 'SuperWiFi Admin')));
 }
 
 // ---------- Local / Local FAS / FAS ----------
@@ -479,15 +509,23 @@ async function render() {
   if (n !== rendering) return;
   const tabInfo = TABS.find((x) => x[0] === tab) || TABS[0];
   // Top-level pages: the bar carries the network (as in the portal) and the page gets a header block.
+  const homeBrand = (name) => {
+    const raw = String(name || T('Network')).trim();
+    const m = raw.match(/^(Super)(\s*WiFi.*)$/i);
+    if (m) return h('h1', { class: 'hx-brand' }, h('span', { class: 'hx-b-or' }, m[1]), h('span', { class: 'hx-b-bl' }, m[2]));
+    const parts = raw.split(/\s+/);
+    if (parts.length > 1) return h('h1', { class: 'hx-brand' }, h('span', { class: 'hx-b-or' }, parts[0]), ' ', h('span', { class: 'hx-b-bl' }, parts.slice(1).join(' ')));
+    return h('h1', { class: 'hx-brand' }, h('span', { class: 'hx-b-or' }, raw));
+  };
   const header = out.back
     ? h('header', { class: 'top' },
       h('a', { class: 'iconbtn back', href: '#' + out.back, 'aria-label': T('Back') }, icon('chev')),
       h('div', { class: 'titles' }, h('h1', {}, out.title), out.sub && h('span', { class: 'sub' }, out.sub)), modePill(), out.action || null)
     : h('header', { class: 'top brandbar' },
-      h('span', { class: 'mark' }, icon('wifi', 22)),
-      fas.on ? h('a', { class: 'titles net-switch', href: '#networks', 'aria-label': T('Switch network') }, h('h1', {}, entity.name || T('Network')),
+      h('span', { class: 'mark' }, icon('wifi', 24)),
+      fas.on ? h('a', { class: 'titles net-switch', href: '#networks', 'aria-label': T('Switch network') }, homeBrand(entity.name),
         h('span', { class: 'sub' }, T('FAS · switch network'), icon('chev', 14)))
-        : h('div', { class: 'titles' }, h('h1', {}, entity.name || T('Network')), h('span', { class: 'sub' }, T('Network dashboard'))), modePill(), out.action || null,
+        : h('div', { class: 'titles' }, homeBrand(entity.name), h('span', { class: 'sub' }, T('Network dashboard'))), modePill(), out.action || null,
       h('a', { class: 'iconbtn gearbtn', href: '#settings', 'aria-label': T('Settings'), title: T('Settings') }, icon('gear', 21)));
   const pageHead = !out.back && !out.hero && h('div', { class: 'page-head' }, h('span', { class: 'ph-icon' }, icon(tabInfo[2], 24)),
     h('div', {}, h('h2', {}, out.title), out.sub && h('p', {}, out.sub)));
@@ -503,6 +541,7 @@ async function render() {
         : T('The router isn\'t connected to the cloud') + (rt.last_seen_at ? T(' of ') + ago(rt.last_seen_at) : '') + T('. You\'re seeing the last data that arrived; changes will reach the router when it\'s back.')));
   document.getElementById('app').replaceChildren(h('div', { class: 'app' + (bar ? ' has-bar' : '') }, header, h('main', {}, fasNote || null, pageHead || null, ...out.body.filter(Boolean)), out.add || null, bar || null), nav);
   document.body.dataset.route = location.hash;
+  document.body.dataset.page = VIEWS[tab] ? tab : 'home';
   LAST.set(tab, location.hash || '#home');
   window.scrollTo(0, same ? y : SCROLL.get(location.hash || '#home') || 0);
 }
@@ -557,54 +596,79 @@ const VIEWS = {
   async home() {
     const [o, s, live] = await Promise.all([call('GET', '/stats/overview?days=7'), call('GET', '/system/status'), call('GET', '/sessions').catch(() => [])]);
     const t = o.days[0] || {}, y = o.days[1] || {}, sync = s.sync || {};
-    const cap = s.engine.max_sessions, load = cap ? pctOf(o.active_sessions, cap) : 0;
+    const cap = s.engine.max_sessions, load = cap ? pctOf(o.active_sessions, cap) : 100;
+    const ringPct = cap ? Math.min(100, Math.max(load ? 2 : 0, load)) : (o.active_sessions > 0 ? 100 : 0);
+    const ringC = 100.53;
     const old = [...o.days].reverse(), week = o.days.reduce((x, d) => x + d.bytes, 0);
     const vouchers = live.filter((x) => x.kind === 'voucher').length, subs = live.length - vouchers;
     const bps = live.reduce((x, v) => x + Number(v.download_bps || 0), 0);
     const hr = new Date().getHours();
     const cloud = sync.mode === 'fas' ? (sync.last_error ? ['bad', T('Router offline')] : ['ok', T('Router online')])
       : sync.mode === 'offline' ? ['', T('No cloud')] : sync.last_error ? ['bad', T('Cloud offline')] : ['ok', T('Connected to the cloud')];
-    const capBar = h('i'); capBar.style.width = Math.max(load ? 3 : 0, load) + '%';
     const op = can('operator');
-    const tile = (tone, ic, label, value, note, series) => h('div', { class: 'hk ' + tone },
-      h('div', { class: 'hk-top' }, h('span', { class: 'hk-ic' }, icon(ic, 20)), h('span', { class: 'hk-l' }, label)),
-      h('b', { class: 'num' }, value), h('span', { class: 'hk-s' }, note), series && spark(series));
-    const qa = (href, tone, ic, label, sub) => h('a', { class: 'qa ' + tone, href: '#' + href }, h('span', { class: 'qa-ic' }, icon(ic, 21)),
-      h('span', { class: 'qa-t' }, h('b', {}, label), h('small', {}, sub)));
-    const sys = (tone, ic, label, value) => h('div', { class: 'sys-chip ' + tone }, h('span', { class: 'sc-ic' }, icon(ic, 17)), h('span', { class: 'sc-t' }, h('small', {}, label), h('b', {}, value)));
+    const ringSvg = document.createElementNS(SVGNS, 'svg');
+    ringSvg.setAttribute('viewBox', '0 0 40 40');
+    ringSvg.setAttribute('aria-hidden', 'true');
+    const rTrack = document.createElementNS(SVGNS, 'circle');
+    rTrack.setAttribute('class', 'hx-ring-track'); rTrack.setAttribute('cx', '20'); rTrack.setAttribute('cy', '20'); rTrack.setAttribute('r', '16');
+    const rFill = document.createElementNS(SVGNS, 'circle');
+    rFill.setAttribute('class', 'hx-ring-fill' + (cap && load >= 85 ? ' hot' : ''));
+    rFill.setAttribute('cx', '20'); rFill.setAttribute('cy', '20'); rFill.setAttribute('r', '16');
+    rFill.setAttribute('transform', 'rotate(-90 20 20)');
+    rFill.setAttribute('stroke-dasharray', ((ringPct / 100) * ringC).toFixed(2) + ' ' + ringC);
+    ringSvg.append(rTrack, rFill);
+    const miniTile = (ic, label, value, note) => h('div', { class: 'hx-mini' },
+      h('div', { class: 'hx-mini-h' }, icon(ic, 15), h('span', {}, label)),
+      h('b', { class: 'num' }, value),
+      note ? h('small', {}, note) : null);
+    const bigPair = (cls, label, ic, value, note, href) => h('a', { class: 'hx-pair-card ' + cls, href: '#' + href },
+      h('div', { class: 'hx-pc-top' }, h('span', {}, label), h('span', { class: 'hx-pc-ic' }, icon(ic, 19))),
+      h('b', { class: 'num' }, value),
+      h('small', {}, note));
+    const qaCard = (href, cls, ic, label, sub) => h('a', { class: 'hx-qa ' + cls, href: '#' + href },
+      h('span', { class: 'hx-qa-ic' }, icon(ic, 20)),
+      h('b', {}, label),
+      h('small', {}, sub));
+    const sysChip = (tone, ic, label, value) => h('div', { class: 'hx-sys-item ' + tone },
+      h('span', { class: 'hx-sys-ic' }, icon(ic, 17)),
+      h('small', {}, label),
+      h('b', {}, value));
     return {
       title: entity.name || T('Network'), hero: true,
       body: [
-        h('div', { class: 'hw-greet rise' },
-          h('span', { class: 'hw-av' }, me.username.slice(0, 1).toUpperCase()),
-          h('div', { class: 'grow' }, h('h2', {}, (hr < 12 ? T('Good morning') : T('Good evening')), h('span', { class: 'ltr hw-name' }, me.username)),
-            h('p', {}, new Date().toLocaleDateString(L.locale, { weekday: 'long', day: 'numeric', month: 'long' })))),
-        h('a', { class: 'live-card rise', href: '#online' },
-          h('div', { class: 'lc-top' }, h('span', { class: 'lc-label' }, h('i', { class: 'lc-dot' }), T('Live · online now')), h('span', { class: 'lc-link' }, T('View them'), icon('chev', 16))),
-          h('div', { class: 'lc-num' }, h('b', { class: 'num' }, String(o.active_sessions)), h('span', {}, cap ? T('of ') + cap : T('online'))),
-          h('div', { class: 'lc-bar' + (load >= 85 ? ' hot' : '') }, capBar),
-          h('div', { class: 'lc-chips' },
-            h('span', {}, icon('card', 16), h('b', { class: 'num' }, String(vouchers)), T('with a card')),
-            h('span', {}, icon('users', 16), h('b', { class: 'num' }, String(subs)), T('subscriber')),
-            h('span', {}, icon('bolt', 16), h('b', { class: 'num' }, speed(bps)), T('just now')))),
-        h('div', { class: 'hks rise' },
-          tile('t-blue', 'down', T('Usage'), size(t.bytes), T('Today · yesterday ') + size(y.bytes), old.map((d) => d.bytes)),
-          tile('t-green', 'coin', T('Income'), amt(t.cards_revenue_minor), T('Today · yesterday ') + amt(y.cards_revenue_minor), old.map((d) => d.cards_revenue_minor)),
-          tile('t-amber', 'card', T('cards activated'), String(t.cards_activated || 0), T('Today · yesterday ') + (y.cards_activated || 0), old.map((d) => d.cards_activated || 0)),
-          tile('t-violet', 'chart', T('Daily average'), size(Math.round(week / Math.max(1, o.days.length))), T('Last 7 days · ') + size(week), null)),
-        h('div', { class: 'qas rise' },
-          op && qa('cards/new', 't-blue', 'plus', T('New cards'), T('Pick the package and count')),
-          op && qa('subs/new', 't-green', 'users', T('New subscriber'), T('With a username and password')),
-          qa('cards/search', 't-amber', 'search', T('Find a card'), T('By number or device')),
-          qa('stats', 't-violet', 'chart', T('Statistics'), T('Usage and finance'))),
-        h('section', { class: 'card chart home-chart rise' }, h('div', { class: 'ch-h' }, h('h3', {}, T('Usage, last 7 days')), h('a', { class: 'dsec-link', href: '#stats' }, T('All statistics'))),
+        h('section', { class: 'hx-hero rise' },
+          h('div', { class: 'hx-greet' },
+            h('span', { class: 'hx-av', 'aria-hidden': 'true' }, me.username.slice(0, 1).toUpperCase()),
+            h('div', { class: 'hx-greet-t' },
+              h('h2', {}, (hr < 12 ? T('Good morning') : T('Good evening')), ' ', h('span', { class: 'ltr' }, me.username)),
+              h('p', {}, new Date().toLocaleDateString(L.locale, { weekday: 'long', day: 'numeric', month: 'long' })))),
+          h('a', { class: 'hx-live', href: '#online', 'aria-label': T('Live · online now') },
+            h('div', { class: 'hx-count' },
+              h('b', { class: 'num' }, String(o.active_sessions)),
+              h('span', {}, cap ? T('of ') + cap : T('online'))),
+            h('div', { class: 'hx-ring' }, ringSvg)),
+          h('div', { class: 'hx-minis' },
+            miniTile('card', T('with a card'), String(vouchers), subs + ' ' + T('subscriber')),
+            miniTile('bolt', T('just now'), speed(bps), ''),
+            miniTile('down', T('Usage'), size(t.bytes), T('Today · yesterday ') + size(y.bytes)),
+            miniTile('coin', T('Income'), amt(t.cards_revenue_minor), T('Today · yesterday ') + amt(y.cards_revenue_minor)))),
+        h('div', { class: 'hx-pair rise' },
+          bigPair('hx-emerald', T('cards activated'), 'card', String(t.cards_activated || 0), T('Today · yesterday ') + (y.cards_activated || 0), 'cards'),
+          bigPair('hx-coral', T('Daily average'), 'chart', size(Math.round(week / Math.max(1, o.days.length))), T('Last 7 days · ') + size(week), 'stats')),
+        h('div', { class: 'hx-qas rise' },
+          op && qaCard('cards/new', 'hx-violet', 'plus', T('New cards'), T('Pick the package and count')),
+          op && qaCard('subs/new', 'hx-sky', 'users', T('New subscriber'), T('With a username and password')),
+          qaCard('cards/search', 'hx-amber', 'search', T('Find a card'), T('By number or device')),
+          qaCard('stats', 'hx-teal', 'chart', T('Statistics'), T('Usage and finance'))),
+        h('section', { class: 'hx-chart rise' },
+          h('div', { class: 'hx-ch-h' }, h('h3', {}, T('Usage, last 7 days')), h('a', { class: 'hx-ch-btn', href: '#stats' }, T('All statistics'))),
           dayBars(old, [{ key: 'bytes', cls: 's-grad' }], (d) => size(d.bytes) + ' · ' + cards(d.cards_activated || 0) + T(' activated'))),
-        h('a', { class: 'sys-card rise', href: '#settings/system', 'aria-label': T('Router status') },
-          sys(cloud[0], 'sync', sync.mode === 'fas' ? T('Router') : T('Cloud'), cloud[1]),
-          sync.mode === 'fas' ? sys(sync.last_pull ? 'ok' : 'warn', 'clock', T('Last sync'), sync.last_pull ? ago(sync.last_pull) : '—')
-            : sys(s.engine.clock_synced ? 'ok' : 'warn', 'clock', T('Clock'), s.engine.clock_synced ? T('Correct') : T('Not correct')),
-          sync.mode === 'fas' ? sys(sync.head_rev > sync.pull_rev ? 'warn' : 'ok', 'down', T('Waiting for the router'), sync.head_rev > sync.pull_rev ? T('Changes on the way') : T('None'))
-            : sys(s.pending_ops ? 'warn' : 'ok', 'up', T('Waiting to be sent'), s.pending_ops ? String(s.pending_ops) : T('None'))),
+        h('a', { class: 'hx-sys rise', href: '#settings/system', 'aria-label': T('Router status') },
+          sysChip(cloud[0], 'sync', sync.mode === 'fas' ? T('Router') : T('Cloud'), cloud[1]),
+          sync.mode === 'fas' ? sysChip(sync.last_pull ? 'ok' : 'warn', 'clock', T('Last sync'), sync.last_pull ? ago(sync.last_pull) : '—')
+            : sysChip(s.engine.clock_synced ? 'ok' : 'warn', 'clock', T('Clock'), s.engine.clock_synced ? T('Correct') : T('Not correct')),
+          sync.mode === 'fas' ? sysChip(sync.head_rev > sync.pull_rev ? 'warn' : 'ok', 'down', T('Waiting for the router'), sync.head_rev > sync.pull_rev ? T('Changes on the way') : T('None'))
+            : sysChip(s.pending_ops ? 'warn' : 'ok', 'up', T('Waiting to be sent'), s.pending_ops ? String(s.pending_ops) : T('None'))),
       ],
     };
   },
@@ -663,7 +727,11 @@ const VIEWS = {
       box.replaceChildren(f.length ? h('div', { class: 'rlist' }, f.map((c, n) => rcard({ href: 'subs/' + c.id, letter: (c.display_name || c.username).slice(0, 1).toUpperCase(), tone: c.active ? TONES[n % 4] : 'gray',
         title: c.display_name || c.username, sub: h('span', { class: 'ltr' }, '@' + c.username),
         status: !c.active ? h('span', { class: 'rc-st off' }, T('Paused')) : c.unlimited ? h('span', { class: 'rc-st live' }, T('Unlimited')) : c.remaining_bytes > 0 ? h('span', { class: 'rc-st live' }, T('left ') + size(c.remaining_bytes)) : h('span', { class: 'rc-st done' }, T('No balance')),
-        chips: [['phone', devices(c.devices.length) + T(' of ') + c.max_devices], c.download_bps ? ['bolt', speed(c.download_bps)] : null, c.schedule && c.schedule.length ? ['clock', T('Scheduled'), 'warn'] : null] })))
+        stats: [
+          [c.devices.length + ' / ' + c.max_devices, T('Devices')],
+          [c.download_bps ? speed(c.download_bps) : '—', T('Speed'), 'up'],
+          [c.schedule && c.schedule.length ? T('Scheduled') : c.active ? T('Active::2') : T('Paused'), T('Status'), c.active ? 'down' : ''],
+        ] })))
         : h('div', { class: 'card' }, list.length ? h('div', { class: 'empty' }, T('No results')) : empty('users', T('No subscribers yet'), T('A subscriber signs in with a username and password, and you add balance in GB'))));
     };
     q.addEventListener('input', draw); draw();
@@ -679,10 +747,16 @@ const VIEWS = {
       title: T('Online now::2'), sub: list.length ? devices(list.length) : T('Nobody'),
       action: h('button', { class: 'iconbtn', type: 'button', 'aria-label': T('Refresh'), onclick: render }, icon('sync', 20)),
       body: [list.length ? h('div', { class: 'rlist' }, list.map((s, n) => rcard({ href: 'online/' + s.id, ic: s.kind === 'voucher' ? 'card' : 'users', tone: TONES[n % 4],
-        title: s.name || s.device_mac, sub: (s.kind === 'voucher' ? T('with a card') : T('subscriber')) + ' · ' + ago(s.started_at),
+        title: s.name || s.device_mac,
+        sub: h('span', { class: 'rc-sub-line' },
+          h('span', {}, (s.kind === 'voucher' ? T('with a card') : T('subscriber')) + ' · ' + ago(s.started_at)),
+          s.device_ip ? h('span', { class: 'rc-sub-ip mono' }, s.device_ip) : null),
         status: h('span', { class: 'rc-st ' + (s.unlimited ? 'new' : s.remaining_bytes > 0 ? 'live' : 'done') }, s.unlimited ? T('Unlimited::2') : T('left ') + size(s.remaining_bytes)),
-        chips: [['down', speed(s.download_bps)], ['up', speed(s.upload_bps)], s.device_ip ? ['wifi', s.device_ip, 'ltr'] : null],
-        stats: [[size(s.download_bytes), T('Down')], [size(s.upload_bytes), T('Up')]] })))
+        stats: [
+          ['↓ ' + speed(s.download_bps), T('Down'), 'down'],
+          ['↑ ' + speed(s.upload_bps), T('Up'), 'up'],
+          [size(Number(s.download_bytes || 0) + Number(s.upload_bytes || 0)), T('Usage')],
+        ] })))
         : h('div', { class: 'card' }, empty('wifi', T('Nobody is online'), T('As soon as someone signs in with a card or account, they\'ll show up here')))],
     };
   },
@@ -937,7 +1011,7 @@ function rcard({ href, ic, letter, tone = 'blue', title, sub, status, chips = []
       h('span', { class: 'rc-title' }, h('b', {}, title), sub && h('small', {}, sub)), status || null, href && h('span', { class: 'chev' }, icon('chev', 18))),
     chips.filter(Boolean).length ? h('div', { class: 'rc-chips' }, chips.filter(Boolean).map(([ci, t, cls]) => h('span', { class: 'rc-chip ' + (cls || '') }, icon(ci, 14), t))) : null,
     m ? h('div', { class: 'rc-meter' + (m.used >= m.total && m.total ? ' full' : '') }, h('div', { class: 'rc-mt' }, h('span', {}, m.label), h('b', {}, pctOf(m.used, m.total) + '%')), h('span', { class: 'rc-bar' }, bar)) : null,
-    stats.length ? h('div', { class: 'rc-stats' }, stats.map(([v, l, cls]) => h('div', { class: cls || '' }, h('b', {}, v), h('span', {}, l)))) : null,
+    stats.length ? h('div', { class: 'rc-stats' }, stats.map(([v, l, cls]) => h('div', { class: cls || '' }, h('span', {}, l), h('b', { class: 'num' }, v)))) : null,
     acts ? h('div', { class: 'rc-acts' }, acts) : null,
   ];
   return h(href ? 'a' : 'div', { class: 'rcard tone-' + tone + (status ? '' : ''), ...(href ? { href: '#' + href } : {}) }, ...body);
@@ -2190,11 +2264,13 @@ function adminForm() {
     bar: [btn(T('Add the admin'), () => act(() => call('POST', '/admins', { username: u.value.trim().toLowerCase(), password: p.value, role }), T('Admin added'), 'settings/admins'), '', 'check')],
   };
 }
-// Portal presentation: the network name in the portal's top bar and the reminder ticker.
+// Portal presentation: the network name in the portal's top bar, ticker, and More-tab contact details.
 async function portalForm() {
   const p = await call('GET', '/portal');
   const title = h('input', { type: 'text', value: p.title || '', maxlength: 120, placeholder: T('e.g. Al-Nour network') });
   const text = h('textarea', { rows: 3, maxlength: 600 }); text.value = p.reminder_text || '';
+  const wa = h('input', { type: 'tel', value: p.support_whatsapp || '', maxlength: 40, dir: 'ltr', placeholder: '+880 1XXX-XXXXXX' });
+  const email = h('input', { type: 'email', value: p.support_email || '', maxlength: 120, dir: 'ltr', placeholder: 'support@example.com' });
   let on = p.reminder_enabled !== false;
   const textField = field(T('Reminder text'), text, T('Shown in the scrolling banner under the top bar'));
   const sync = () => { textField.hidden = !on; };
@@ -2205,10 +2281,20 @@ async function portalForm() {
     body: [h('div', { class: 'form' },
       field(T('Network name'), title, T('Shown at the top of the sign-in page')),
       switchRow(T('Scrolling banner'), T('A verse or reminder that scrolls across the page'), on, (v) => { on = v; sync(); }),
-      textField, err)],
+      textField,
+      field(T('WhatsApp support number'), wa, T('Shown in the More tab on the captive portal (leave empty to hide)')),
+      field(T('Support email'), email, T('Shown in the More tab on the captive portal (leave empty to hide)')),
+      err)],
     bar: can('operator') ? [btn(T('Save'), async () => {
       try {
-        await call('PUT', '/portal', { ...p, title: title.value.trim(), reminder_enabled: on, reminder_text: text.value.trim() || p.reminder_text });
+        await call('PUT', '/portal', {
+          ...p,
+          title: title.value.trim(),
+          reminder_enabled: on,
+          reminder_text: text.value.trim() || p.reminder_text,
+          support_whatsapp: wa.value.trim(),
+          support_email: email.value.trim(),
+        });
         toast(T('Saved; it will show on the sign-in page right away')); location.hash = '#settings';
       } catch (e) { err.textContent = msg(e); }
     }, '', 'check')] : null,
