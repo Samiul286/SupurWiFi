@@ -272,7 +272,7 @@ func (s *Server) adminCommand(st *store.Store, req Request) Response {
 
 // --- update (GitHub releases) --------------------------------------------
 
-const defaultRepo = "saeed-morshidy/superwifi-hotspot"
+const defaultRepo = "Samiul286/SupurWiFi"
 
 type githubRelease struct {
 	TagName string `json:"tag_name"`

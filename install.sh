@@ -1,7 +1,7 @@
 #!/bin/sh
 # SuperWiFi installer for OpenWrt.
 #
-#   wget -qO- https://raw.githubusercontent.com/saeed-morshidy/superwifi-hotspot/main/install.sh | sh
+#   wget -qO- https://raw.githubusercontent.com/Samiul286/SupurWiFi/main/install.sh | sh
 #
 # Options (environment variables, all optional):
 #   SW_VERSION=v2026.12.19   install a given release instead of the latest
@@ -15,7 +15,7 @@ set -eu
 # Everything runs inside main() so a piped script is read completely before it starts.
 main() {
 
-REPO=${SW_REPO:-saeed-morshidy/superwifi-hotspot}
+REPO=${SW_REPO:-Samiul286/SupurWiFi}
 VERSION=${SW_VERSION:-latest}
 if [ -n "${SW_BASE_URL:-}" ]; then BASE=$SW_BASE_URL
 elif [ "$VERSION" = latest ]; then BASE="https://github.com/$REPO/releases/latest/download"

@@ -6,7 +6,26 @@ A complete, buildable re-implementation of the SuperWiFi router product from
 OpenWrt router into a self-contained prepaid-WiFi business — captive portal,
 prepaid cards, subscribers, live sessions, accounting, statistics, finance,
 card designer + A4 printing, family DNS filtering, team admins, and a
-mobile-first Arabic/English dashboard (PWA).
+mobile-first English/Bangla dashboard (PWA).
+
+## Install in one line
+
+SSH into your OpenWrt router **from the device you will manage it with** (phone or laptop on the LAN), then run:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/Samiul286/SupurWiFi/main/install.sh | sh
+```
+
+The installer picks the right build for your router, verifies its checksum, installs the few system packages it needs, asks for your network name and a dashboard owner, and starts the service. When it finishes, open `https://10.0.0.2` from the same device.
+
+> [!IMPORTANT]
+> SuperWiFi turns your LAN into a hotspot: every device on it must sign in with a card or a subscriber account before it can browse. Management (SSH, LuCI, the dashboard) stays open only to the device you installed from.
+
+| | |
+|---|---|
+| **Routers** | OpenWrt 25.12 (tested), ARMv7, ARM64 or x86_64, 128 MB RAM or more |
+| **Builds** | `superwifi-linux-armv7`, `superwifi-linux-arm64`, `superwifi-linux-x86_64` on the [Releases](https://github.com/Samiul286/SupurWiFi/releases) page |
+| **Not yet** | 32-bit MIPS routers |
 
 ## What's inside
 
