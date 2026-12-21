@@ -96,10 +96,10 @@ func (s *Store) InitEntity(name, tz, currency string) (*Entity, error) {
 		return nil, ErrExists
 	}
 	if tz == "" {
-		tz = "Africa/Cairo"
+		tz = "Asia/Dhaka"
 	}
 	if currency == "" {
-		currency = "EGP"
+		currency = "BDT"
 	}
 	def := DefaultSettings()
 	raw, _ := json.Marshal(def)

@@ -67,7 +67,7 @@ func newTestServer(t *testing.T) (*Server, *spyPlatform) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	if _, err := st.InitEntity("Test WiFi", "Africa/Cairo", "EGP"); err != nil {
+	if _, err := st.InitEntity("Test WiFi", "Asia/Dhaka", "BDT"); err != nil {
 		t.Fatal(err)
 	}
 	cfg := &config.NodeConfig{

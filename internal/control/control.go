@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -47,7 +48,7 @@ type Server struct {
 func (s *Server) Listen() error {
 	dir := filepath.Dir(s.Socket)
 	if fi, err := os.Stat(dir); err == nil {
-		if fi.Mode().Perm()&0o077 != 0 {
+		if runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 {
 			return errPrivateDir
 		}
 	} else {

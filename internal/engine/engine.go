@@ -83,7 +83,7 @@ func (e *Engine) Entity() *store.Entity {
                 if ent, err := e.Store.GetEntity(); err == nil {
                         e.entity = ent
                 } else {
-                        e.entity = &store.Entity{Name: "", TimeZone: "Africa/Cairo"}
+                        e.entity = &store.Entity{Name: "", TimeZone: "Asia/Dhaka"}
                 }
         }
         return e.entity

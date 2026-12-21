@@ -155,7 +155,7 @@ function size(n) {
   return n ? n + T(' bytes') : '0';
 }
 const speed = (bps) => trim(Number(bps) / 1e6) + ' ' + T('Mbps');
-const cur = () => ({ EGP: T('EGP'), SAR: T('SAR'), USD: T('USD') })[entity.currency] || entity.currency || '';
+const cur = () => ({ BDT: T('BDT'), EGP: T('EGP'), SAR: T('SAR'), USD: T('USD') })[entity.currency] || entity.currency || '';
 const money = (m) => (Number(m || 0) ? trim(Number(m) / 100) + ' ' + cur() : T('Free'));
 // Amounts in the finance views: zero is 0, not «free».
 const amt = (m) => trim(Number(m || 0) / 100) + ' ' + cur();

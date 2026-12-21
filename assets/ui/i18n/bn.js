@@ -284,6 +284,7 @@ export default {
   "Downloaded": "ডাউনলোড হয়েছে",
   "Downloading now": "এখন ডাউনলোড হচ্ছে",
   "Duration": "সময়কাল",
+  "BDT": "BDT",
   "EGP": "EGP",
   "Edit": "সম্পাদনা",
   "Edit package": "প্যাকেজ সম্পাদনা",

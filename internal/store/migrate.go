@@ -10,8 +10,8 @@ package store
 var coreMigrations = [][]string{
         { // v1 — business core
                 `CREATE TABLE entity (
-  id text primary key, name text not null, time_zone text not null default 'Africa/Cairo',
-  currency text not null default 'EGP', portal_revisit_hours integer not null default 24,
+  id text primary key, name text not null, time_zone text not null default 'Asia/Dhaka',
+  currency text not null default 'BDT', portal_revisit_hours integer not null default 24,
   settings_json text not null default '{}', rev integer not null default 0
 )`,
                 `CREATE TABLE customer_account (
