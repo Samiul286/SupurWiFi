@@ -112,3 +112,59 @@ func TestParseDefaultRouteInterface(t *testing.T) {
 		t.Fatalf("expected pppoe-wan, got %q", got)
 	}
 }
+
+func TestParseARPMACAndIPNeighMAC(t *testing.T) {
+	arp := "IP address       HW type     Flags       HW address            Mask     Device\n" +
+		"192.168.1.150    0x1         0x0         00:00:00:00:00:00     *        br-lan\n" +
+		"192.168.1.151    0x1         0x2         AA:BB:CC:DD:EE:01     *        eth1\n" +
+		"192.168.1.151    0x1         0x2         AA:BB:CC:DD:EE:02     *        br-lan\n"
+	if got := parseARPMAC(arp, "192.168.1.150", "br-lan"); got != "" {
+		t.Fatalf("expected empty for incomplete entry, got %q", got)
+	}
+	if got := parseARPMAC(arp, "192.168.1.151", "br-lan"); got != "aa:bb:cc:dd:ee:02" {
+		t.Fatalf("expected preferred br-lan MAC, got %q", got)
+	}
+	if got := parseIPNeighMAC("192.168.1.150 dev br-lan lladdr 11:22:33:AA:BB:CC REACHABLE\n"); got != "11:22:33:aa:bb:cc" {
+		t.Fatalf("expected parsed ip neigh MAC, got %q", got)
+	}
+	if got := parseIPNeighMAC("192.168.1.150 dev br-lan FAILED\n"); got != "" {
+		t.Fatalf("expected empty for FAILED neigh, got %q", got)
+	}
+}
+
+func TestCaptiveHTTPRedirectOrdering(t *testing.T) {
+	o := &openwrtPlatform{
+		lanInterface: "br-lan",
+		lanSubnet:    "192.168.1.1/24",
+		wanInterface: "pppoe-wan",
+		portalPort:   8080,
+	}
+	rules := o.nftRuleset()
+	start := strings.Index(rules, "chain captive_http {")
+	if start < 0 {
+		t.Fatal("captive_http chain missing")
+	}
+	end := strings.Index(rules[start:], "\n }")
+	if end < 0 {
+		t.Fatal("captive_http chain closing brace missing")
+	}
+	chain := rules[start : start+end]
+	markers := []string{
+		`iifname "br-lan" meta nfproto ipv4 tcp dport 80 fib daddr type local redirect to :8080`,
+		`iifname "br-lan" ether saddr @allow_macs return`,
+		`iifname "br-lan" ether saddr . ip saddr @authenticated return`,
+		`iifname "br-lan" meta nfproto ipv4 tcp dport 80 redirect to :8080`,
+		`iifname "br-lan" meta nfproto ipv4 tcp dport 8080 ct state new meter sw_portal_ratelimit`,
+	}
+	prev := -1
+	for _, m := range markers {
+		idx := strings.Index(chain, m)
+		if idx < 0 {
+			t.Fatalf("missing rule %q in captive_http:\n%s", m, chain)
+		}
+		if idx <= prev {
+			t.Fatalf("rule %q out of order in captive_http:\n%s", m, chain)
+		}
+		prev = idx
+	}
+}

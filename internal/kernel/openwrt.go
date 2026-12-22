@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,7 +34,79 @@ func (o *openwrtPlatform) IsMock() bool { return false }
 
 func (o *openwrtPlatform) DeviceIdent(ip string) (string, string) {
 	host := splitHostPort(ip)
-	return host, host // identity comes from the ARP/conntrack layer on a real router
+	if parsed := net.ParseIP(host); parsed != nil {
+		if ip4 := parsed.To4(); ip4 != nil {
+			host = ip4.String()
+		}
+	}
+	if mac := o.lookupMAC(host); mac != "" {
+		return mac, host
+	}
+	return host, host
+}
+
+func (o *openwrtPlatform) lookupMAC(ip string) string {
+	if ip == "" {
+		return ""
+	}
+	if raw, err := os.ReadFile("/proc/net/arp"); err == nil {
+		if mac := parseARPMAC(string(raw), ip, o.lanInterface); mac != "" {
+			return mac
+		}
+	}
+	if out, err := exec.Command("ip", "neigh", "show", ip).Output(); err == nil {
+		if mac := parseIPNeighMAC(string(out)); mac != "" {
+			return mac
+		}
+	}
+	return ""
+}
+
+func validMAC(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" || s == "00:00:00:00:00:00" {
+		return ""
+	}
+	if hw, err := net.ParseMAC(s); err == nil && len(hw) == 6 {
+		return s
+	}
+	return ""
+}
+
+func parseARPMAC(table, targetIP, preferDev string) string {
+	fallback := ""
+	lines := strings.Split(table, "\n")
+	for i := 1; i < len(lines); i++ {
+		fields := strings.Fields(lines[i])
+		if len(fields) < 6 || fields[0] != targetIP || fields[2] == "0x0" {
+			continue
+		}
+		mac := validMAC(fields[3])
+		if mac == "" {
+			continue
+		}
+		if preferDev != "" && fields[5] == preferDev {
+			return mac
+		}
+		if fallback == "" {
+			fallback = mac
+		}
+	}
+	return fallback
+}
+
+func parseIPNeighMAC(out string) string {
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		for i := 0; i < len(fields)-1; i++ {
+			if fields[i] == "lladdr" {
+				if mac := validMAC(fields[i+1]); mac != "" {
+					return mac
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func run(ctx context.Context, name string, args ...string) error {
@@ -190,6 +263,9 @@ table inet superwifi {
  chain captive_http {
   type nat hook prerouting priority -101; policy accept;
   iifname "%[2]s" meta nfproto ipv4 tcp dport 80 fib daddr type local redirect to :%[8]d
+  iifname "%[2]s" ether saddr @allow_macs return
+  iifname "%[2]s" ether saddr . ip saddr @authenticated return
+  iifname "%[2]s" meta nfproto ipv4 tcp dport 80 redirect to :%[8]d
   iifname "%[2]s" meta nfproto ipv4 tcp dport %[8]d ct state new meter sw_portal_ratelimit { ip saddr timeout 60s limit rate over 120/minute burst 60 packets } drop
  }
  chain admin_guard {
