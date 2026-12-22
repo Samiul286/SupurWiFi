@@ -343,6 +343,23 @@ func (s *Server) apiSubroute(w http.ResponseWriter, r *http.Request, need func(s
                         s.adminPatch(w, r, seg[1])
                         return
                 }
+        case "admin-macs":
+                if !need("owner") {
+                        writeJSONError(w, http.StatusForbidden, "role_required:owner")
+                        return
+                }
+                if len(seg) == 1 && r.Method == http.MethodGet {
+                        s.adminMACsGet(w, r)
+                        return
+                }
+                if len(seg) == 1 && r.Method == http.MethodPost {
+                        s.adminMACsAdd(w, r)
+                        return
+                }
+                if len(seg) == 2 && r.Method == http.MethodDelete {
+                        s.adminMACsDelete(w, r, seg[1])
+                        return
+                }
         }
         // verified live: unmatched sub-paths are bare Go 404s
         bareNotFound(w)

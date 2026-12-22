@@ -160,3 +160,28 @@ func (c *NodeConfig) AllowRM(path, mac string) error {
 	c.Network.AllowMACs = out
 	return c.Save(path)
 }
+
+// AdminMACAdd appends a MAC to network.admin_macs and saves atomically.
+func (c *NodeConfig) AdminMACAdd(path, mac string) error {
+	mac = strings.ToLower(strings.TrimSpace(mac))
+	for _, m := range c.Network.AdminMACs {
+		if strings.ToLower(strings.TrimSpace(m)) == mac {
+			return nil
+		}
+	}
+	c.Network.AdminMACs = append(c.Network.AdminMACs, mac)
+	return c.Save(path)
+}
+
+// AdminMACRM removes a MAC from network.admin_macs and saves atomically.
+func (c *NodeConfig) AdminMACRM(path, mac string) error {
+	mac = strings.ToLower(strings.TrimSpace(mac))
+	out := make([]string, 0, len(c.Network.AdminMACs))
+	for _, m := range c.Network.AdminMACs {
+		if strings.ToLower(strings.TrimSpace(m)) != mac {
+			out = append(out, m)
+		}
+	}
+	c.Network.AdminMACs = out
+	return c.Save(path)
+}

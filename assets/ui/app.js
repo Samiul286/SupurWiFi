@@ -135,6 +135,8 @@ const ERR = {
   no_router: T('This network has no router registered in the cloud yet'), not_a_member: T('This account has no access to this network'),
   same_password: T('That\'s the same as the old password'), session_not_found: T('This session has already ended'), batch_not_found: T('The batch isn\'t in the cloud'),
   invalid_otp: T('Invalid or expired recovery link or code'), password_mismatch: T('Passwords don\'t match'),
+  cannot_remove_last_admin_mac: T('You can\'t remove the last admin device'),
+  cannot_remove_current_device: T('You can\'t remove the device you\'re using right now'),
 };
 const msg = (e) => ERR[e.message] || e.message;
 function toast(text) {
@@ -790,7 +792,8 @@ const VIEWS = {
     if (sub === 'design') return designPage();
     if (sub && MORE[sub]) return MORE[sub]();
     const links = [['portal', T('Sign-in page'), 'wifi', T('Network name and scrolling banner')], ['design', T('Card design'), 'print', T('Background, colours and logo for printing')], ['family', T('Family filter'), 'shield', T('Blocks adult sites and forces safe search')], ['bans', T('Blocked devices'), 'ban', T('Devices that can\'t join the network')], ['system', T('Router status'), 'cpu', T('Memory, storage and cloud')],
-      can('owner') && ['admins', T('Admins'), 'shield', T('Who can open the dashboard')]].filter(Boolean);
+      can('owner') && ['admins', T('Admins'), 'shield', T('Who can open the dashboard')],
+      can('owner') && !fas.on && ['admin-macs', T('Admin devices (MAC)'), 'pc', T('Devices allowed to open SSH, LuCI and this dashboard')]].filter(Boolean);
     return {
       title: T('Settings'), back: 'home',
       body: [
@@ -2125,6 +2128,56 @@ const MORE = {
         acts: !fas.on && a.id !== me.id && [btn(a.active ? T('Stop it') : T('Enable'), () => act(() => call('PATCH', '/admins/' + a.id, { active: !a.active }), a.active ? T('Stopped') : T('Enabled')), 'soft sm', a.active ? 'ban' : 'check')] }))),
         fas.on && h('div', { class: 'card' }, T('These are the network\'s members in the cloud. Router admins are added in local mode.'))],
       add: !fas.on && addBtn(T('New admin'), 'settings/admins/new'),
+    };
+  },
+  async 'admin-macs'() {
+    if (!can('owner')) throw new Error('role_required:owner');
+    if (fas.on) return { title: T('Admin devices (MAC)'), back: 'settings', body: [h('div', { class: 'card' }, T('This can only be done on the router itself (local mode)'))] };
+    const data = await call('GET', '/admin-macs');
+    const macs = data.macs || [];
+    const cur = data.current_mac || '';
+    const input = h('input', { dir: 'ltr', autocapitalize: 'none', spellcheck: 'false', placeholder: 'aa:bb:cc:dd:ee:ff' });
+    const err = errBox();
+    const addMAC = async (val) => {
+      err.textContent = '';
+      const mac = String(val || '').trim();
+      if (!mac) { err.textContent = T('The device address (MAC) isn\'t valid'); return; }
+      try {
+        await call('POST', '/admin-macs', { mac });
+        toast(T('Saved'));
+        render();
+      } catch (e) { err.textContent = msg(e); }
+    };
+    const rmMAC = async (mac) => {
+      if (await ask(mac, { title: T('Remove admin device'), ok: T('Remove'), danger: true })) {
+        await act(() => call('DELETE', '/admin-macs/' + encodeURIComponent(mac)), T('Removed'));
+      }
+    };
+    const canAddCurrent = cur && !macs.includes(cur);
+    return {
+      title: T('Admin devices (MAC)'),
+      sub: T('Devices allowed to open SSH, LuCI and this dashboard'),
+      back: 'settings',
+      body: [
+        h('div', { class: 'form' },
+          field(T('Add MAC address'), input, T('Format: aa:bb:cc:dd:ee:ff (turn off Private/Random MAC on admin devices)')),
+          err,
+          h('div', { class: 'acts' },
+            btn(T('Add'), () => addMAC(input.value), '', 'plus'),
+            canAddCurrent && btn(T('Add this device') + ' (' + cur + ')', () => addMAC(cur), 'soft', 'pc'))),
+        h('div', { class: 'rlist' }, macs.map((m, n) => {
+          const isCur = cur && m === cur;
+          const locked = isCur || macs.length <= 1;
+          return rcard({
+            ic: 'pc', tone: isCur ? 'mint' : TONES[n % 4],
+            title: h('span', { class: 'mono ltr', dir: 'ltr' }, m),
+            sub: isCur ? T('This device') + (data.current_ip ? ' · ' + data.current_ip : '') : T('Admin device'),
+            status: h('span', { class: 'rc-st live' }, isCur ? T('This device') : T('Allowed')),
+            acts: !locked && [btn(T('Remove'), () => rmMAC(m), 'soft sm danger', 'trash')],
+          });
+        })),
+        h('p', { class: 'hint' }, T('Changes apply right away and are saved in /etc/bago/node.json. For safety, you can\'t remove the last MAC or this device.')),
+      ],
     };
   },
 };

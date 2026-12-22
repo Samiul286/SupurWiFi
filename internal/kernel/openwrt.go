@@ -269,8 +269,8 @@ table inet superwifi {
   iifname "%[2]s" meta nfproto ipv4 tcp dport %[8]d ct state new meter sw_portal_ratelimit { ip saddr timeout 60s limit rate over 120/minute burst 60 packets } drop
  }
  chain admin_guard {
-  type filter hook forward priority 5; policy accept;
-  iifname "%[2]s" tcp dport { 22, 80, 443 } ether saddr != @admin_macs drop
+  type filter hook input priority 5; policy accept;
+  iifname "%[2]s" tcp dport { 22, 443 } ether saddr != @admin_macs drop
  }
 }
 `, admin, lan, ttl, allow, wan, gateMark, gateMark, port)
@@ -293,6 +293,7 @@ func (o *openwrtPlatform) setupTc(ctx context.Context) error {
 	lan := o.lanInterface
 	ifb := o.ifbDevice()
 	if o.manageRoot {
+		_ = run(ctx, "tc", "qdisc", "del", "dev", lan, "root")
 		if err := run(ctx, "tc", "qdisc", "replace", "dev", lan, "root", "handle", "1:", "htb", "default", "10"); err != nil {
 			return fmt.Errorf("htb root qdisc missing on %s: %w", lan, err)
 		}
@@ -303,6 +304,7 @@ func (o *openwrtPlatform) setupTc(ctx context.Context) error {
 	if err := run(ctx, "ip", "link", "set", "dev", ifb, "up"); err != nil {
 		return err
 	}
+	_ = run(ctx, "tc", "qdisc", "del", "dev", ifb, "root")
 	if err := run(ctx, "tc", "qdisc", "replace", "dev", ifb, "root", "handle", "1:", "htb", "default", "10"); err != nil {
 		return fmt.Errorf("htb root qdisc missing on %s: %w", ifb, err)
 	}
@@ -313,6 +315,7 @@ func (o *openwrtPlatform) setupTc(ctx context.Context) error {
 	_ = run(ctx, "sysctl", "-q", "-w", "net.ipv4.conf."+lan+".arp_ignore=1")
 	_ = run(ctx, "sysctl", "-q", "-w", "net.ipv4.conf."+lan+".arp_announce=2")
 	// mirror LAN ingress onto the IFB for download shaping
+	_ = run(ctx, "tc", "qdisc", "del", "dev", lan, "ingress")
 	_ = run(ctx, "tc", "qdisc", "add", "dev", lan, "handle", "ffff:", "ingress")
 	_ = run(ctx, "tc", "filter", "add", "dev", lan, "parent", "ffff:", "protocol", "ip", "u32",
 		"match", "u32", "0", "0", "action", "mirred", "egress", "redirect", "dev", ifb)
@@ -341,6 +344,59 @@ func (o *openwrtPlatform) Teardown(ctx context.Context) error {
 	return nil
 }
 
+// AdminMACSyncer is optionally implemented by platforms that enforce admin_macs live.
+type AdminMACSyncer interface {
+	SyncAdminMACs(ctx context.Context, add, remove []string) error
+}
+
+// SyncAdminMACs updates the in-memory list and live nft admin_macs sets
+// in both inet superwifi and inet superwifi_dns without restarting the daemon.
+func (o *openwrtPlatform) SyncAdminMACs(ctx context.Context, add, remove []string) error {
+	cur := make([]string, 0, len(o.adminMACs)+len(add))
+	seen := map[string]bool{}
+	rmSet := map[string]bool{}
+	for _, m := range remove {
+		rmSet[strings.ToLower(strings.TrimSpace(m))] = true
+	}
+	for _, m := range o.adminMACs {
+		k := strings.ToLower(strings.TrimSpace(m))
+		if k != "" && !rmSet[k] && !seen[k] {
+			seen[k] = true
+			cur = append(cur, k)
+		}
+	}
+	for _, m := range add {
+		k := strings.ToLower(strings.TrimSpace(m))
+		if k != "" && !seen[k] {
+			seen[k] = true
+			cur = append(cur, k)
+		}
+	}
+	o.adminMACs = cur
+
+	var firstErr error
+	for _, tbl := range []string{"superwifi", "superwifi_dns"} {
+		for _, m := range add {
+			k := validMAC(m)
+			if k == "" {
+				continue
+			}
+			if err := run(ctx, "nft", "add", "element", "inet", tbl, "admin_macs", "{", k, "}"); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+		for _, m := range remove {
+			k := validMAC(m)
+			if k == "" {
+				continue
+			}
+			_ = run(ctx, "nft", "delete", "element", "inet", tbl, "admin_macs", "{", k, "}")
+		}
+	}
+	return firstErr
+}
+
+// Admit installs the short-lived authentication gates for (mac, ip).
 func (o *openwrtPlatform) Admit(ctx context.Context, mac, ip string, ttl int) error {
 	if err := run(ctx, "nft", "add", "element", "inet", "superwifi", "authenticated",
 		"{", mac+" . "+ip, "timeout", strconv.Itoa(ttl)+"s", "}"); err != nil {

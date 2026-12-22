@@ -52,6 +52,8 @@ func Main(argv []string) int {
                 if len(args) >= 2 && (args[1] == "set" || args[1] == "add") {
                         stdinData = readStdin()
                 }
+        case "admin-add":
+                stdinData = readStdin()
         }
 
         command, payload := commandFor(args)

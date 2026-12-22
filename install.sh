@@ -192,7 +192,7 @@ $INIT start
 i=0; while [ ! -S $SOCK ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
 [ -S $SOCK ] || die "the service did not start: run 'logread -e superwifid' to see why"
 
-STATUS=$(sw status 2>/dev/null || true)
+STATUS=$(sw --json status 2>/dev/null || true)
 ENTITY=$(printf '%s' "$STATUS" | jsonfilter -e '@.engine.entity' 2>/dev/null || true)
 if [ -z "$ENTITY" ]; then
 	NAME=${SW_NAME:-}

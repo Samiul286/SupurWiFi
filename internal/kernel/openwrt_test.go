@@ -168,3 +168,32 @@ func TestCaptiveHTTPRedirectOrdering(t *testing.T) {
 		prev = idx
 	}
 }
+
+func TestAdminGuardInputHook(t *testing.T) {
+	o := &openwrtPlatform{
+		lanInterface: "br-lan",
+		lanSubnet:    "192.168.1.1/24",
+		wanInterface: "pppoe-wan",
+		adminMACs:    []string{"aa:bb:cc:dd:ee:01"},
+		portalPort:   8080,
+	}
+	rules := o.nftRuleset()
+	start := strings.Index(rules, "chain admin_guard {")
+	if start < 0 {
+		t.Fatal("admin_guard chain missing")
+	}
+	end := strings.Index(rules[start:], "\n }")
+	if end < 0 {
+		t.Fatal("admin_guard chain closing brace missing")
+	}
+	chain := rules[start : start+end]
+	if !strings.Contains(chain, "type filter hook input priority 5; policy accept;") {
+		t.Fatalf("expected admin_guard on hook input, got:\n%s", chain)
+	}
+	if strings.Contains(chain, "hook forward") {
+		t.Fatalf("admin_guard must not sit on hook forward:\n%s", chain)
+	}
+	if !strings.Contains(chain, `iifname "br-lan" tcp dport { 22, 443 } ether saddr != @admin_macs drop`) {
+		t.Fatalf("expected ports 22, 443 drop on input, got:\n%s", chain)
+	}
+}
