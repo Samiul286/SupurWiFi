@@ -56,9 +56,6 @@ func TestAdminMACsLifecycleAndGuards(t *testing.T) {
 			r.Header.Set("Content-Type", "application/json")
 		} else {
 			r = httptest.NewRequest(method, target, nil)
-			if method != http.MethodGet {
-				r.Header.Set("Content-Type", "application/json")
-			}
 		}
 		if method != http.MethodGet {
 			r.Header.Set("X-CSRF-Token", csrf)

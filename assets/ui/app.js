@@ -88,8 +88,11 @@ const mem = {
 async function call(method, path, body) {
   if (fas.on) return cloudCall(method, path, body);
   const opt = { method, headers: {}, credentials: 'same-origin' };
-  if (method !== 'GET') opt.headers['X-CSRF-Token'] = csrf;
-  if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  if (method !== 'GET' && method !== 'HEAD') {
+    opt.headers['X-CSRF-Token'] = csrf;
+    opt.headers['Content-Type'] = 'application/json';
+  }
+  if (body !== undefined) opt.body = JSON.stringify(body);
   let r;
   try { r = await fetch(API + path, opt); } catch { offline(true); throw new Error('network_down'); }
   offline(false);

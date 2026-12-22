@@ -29,8 +29,8 @@ func (s *Server) apiDispatch(w http.ResponseWriter, r *http.Request) {
                 return
         }
 
-        // json content-type gate (verified: runs before auth → 415 json_required)
-        if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+        // json content-type gate (skip bodyless DELETE requests)
+        if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions && r.Method != http.MethodDelete {
                 ct := r.Header.Get("Content-Type")
                 if !strings.HasPrefix(ct, "application/json") {
                         writeJSONError(w, http.StatusUnsupportedMediaType, "json_required")
