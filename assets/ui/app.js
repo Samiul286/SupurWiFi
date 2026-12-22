@@ -182,7 +182,7 @@ function scheduleOnlineRefresh() {
       } else {
         scheduleOnlineRefresh();
       }
-    }, 10000);
+    }, 3000);
   }
 }
 const cur = () => ({ BDT: T('BDT'), EGP: T('EGP'), SAR: T('SAR'), USD: T('USD') })[entity.currency] || entity.currency || '';
@@ -728,7 +728,8 @@ const VIEWS = {
       setTimeout(() => q.focus(), 0);
       return { title: T('Find a card'), back: 'cards', body: [field(T('Card number'), q, T('Type the full card number or the device address (MAC)')), results] };
     }
-    const [batches, archived, pkgs] = await Promise.all([call('GET', '/batches'), call('GET', '/batches?archived=1').catch(() => []), allPackages().catch(() => [])]);
+    const [batches, allB, pkgs] = await Promise.all([call('GET', '/batches'), call('GET', '/batches?archived=1').catch(() => []), allPackages().catch(() => [])]);
+    const archived = (allB || []).filter((b) => b.archived);
     const pkgName = Object.fromEntries(pkgs.map((p) => [p.id, p.name]));
     return {
       title: T('Cards'), sub: batches.length ? counted(batches.length, T('1 batch'), T('2 batches'), T('batches::2'), T('batches')) : '',
@@ -857,7 +858,7 @@ const VIEWS = {
 
 // ---------- archive (no delete): batches and packages can be archived and brought back ----------
 // Archived ones only leave the lists; their cards keep working and the statistics keep them.
-const allBatches = async () => { const [a, b] = await Promise.all([call('GET', '/batches'), call('GET', '/batches?archived=1').catch(() => [])]); return [...a, ...b]; };
+const allBatches = () => call('GET', '/batches?archived=1');
 const allPackages = () => call('GET', '/packages?archived=1');
 const archBtn = (on, onclick) => btn(on ? T('Restore from archive') : T('Archive it'), onclick, on ? 'soft' : 'plain', on ? 'sync' : 'box');
 const archLink = (href, n, what) => h('a', { class: 'archlink', href: '#' + href }, h('span', { class: 'badge' }, icon('box', 20)),
@@ -872,7 +873,8 @@ async function archivePackage(p, on) {
 }
 async function archivePage(kind) {
   if (kind === 'batches') {
-    const [list, packages] = await Promise.all([call('GET', '/batches?archived=1'), allPackages().catch(() => [])]);
+    const [all, packages] = await Promise.all([call('GET', '/batches?archived=1'), allPackages().catch(() => [])]);
+    const list = (all || []).filter((b) => b.archived);
     const pn = Object.fromEntries(packages.map((p) => [p.id, p.name]));
     return { title: T('Archived batches'), sub: list.length ? counted(list.length, T('1 batch'), T('2 batches'), T('batches::2'), T('batches')) : '', back: 'cards',
       body: [list.length ? h('div', { class: 'rlist arch' }, list.map((b) => batchCard(b, pn[b.package_id], { tone: 'gray',
@@ -1177,6 +1179,11 @@ async function batchPage(id) {
       op && h('section', { class: 'dsec' }, h('div', { class: 'dsec-h' }, h('span', { class: 'dsec-ic' }, icon('box', 18)), h('h3', {}, T('Archive'))),
         h('p', { class: 'dsec-empty' }, b.archived ? T('This batch is archived and hidden from the batches list. Its cards work normally.') : T('When you\'re done with this batch, archive it to keep the list tidy. The cards keep working and the statistics stay the same.')),
         archBtn(b.archived, () => archiveBatch(b, !b.archived))),
+      can('owner') && dangerZone(
+        btn(T('Delete batch'), async () => {
+          if (!(await ask(T('This batch and all its cards will be deleted permanently, and any online devices using these cards will be disconnected. Continue?'), { title: T('Delete batch?'), ok: T('Delete batch'), danger: true }))) return;
+          await act(() => call('DELETE', '/batches/' + b.id), T('Batch deleted'), b.archived ? 'cards/archive' : 'cards');
+        }, 'danger', 'trash')),
     ],
     bar: op && [link(T('Print the cards'), 'cards/batch/' + id + '/print', '', 'print'), btn(T('Copy the numbers'), () => copy(codes), 'soft', 'copy')],
   };
@@ -1672,6 +1679,11 @@ async function customerPage(id) {
       sec(T('Account details'), 'users', op && h('a', { class: 'dsec-link', href: '#subs/' + c.id + '/edit' }, T('Edit')),
         specs(spec('users', T('Username'), h('span', { class: 'ltr' }, c.username)), spec('phone', T('Max devices'), devices(c.max_devices)),
           spec('down', T('Download speed'), speed(c.download_bps)), spec('up', T('Upload speed'), speed(c.upload_bps)), schedSpec(c.schedule))),
+      can('owner') && dangerZone(
+        btn(T('Delete subscriber'), async () => {
+          if (!(await ask(T('This subscriber, their balances and bound devices will be deleted permanently, and any online sessions will be disconnected. Continue?'), { title: T('Delete subscriber?'), ok: T('Delete subscriber'), danger: true }))) return;
+          await act(() => call('DELETE', '/customers/' + c.id), T('Subscriber deleted'), 'subs');
+        }, 'danger', 'trash')),
     ],
   };
 }

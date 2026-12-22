@@ -231,6 +231,14 @@ func (s *Server) apiSubroute(w http.ResponseWriter, r *http.Request, need func(s
                         return
                 }
         case "batches":
+                if len(seg) == 2 && r.Method == http.MethodDelete {
+                        if !need("owner") {
+                                writeJSONError(w, http.StatusForbidden, "role_required:owner")
+                                return
+                        }
+                        s.batchDelete(w, r, seg[1])
+                        return
+                }
                 if len(seg) == 3 {
                         switch seg[2] {
                         case "codes":
@@ -266,6 +274,14 @@ func (s *Server) apiSubroute(w http.ResponseWriter, r *http.Request, need func(s
                 if len(seg) == 2 {
                         if r.Method == http.MethodPut {
                                 s.customerUpdate(w, r, seg[1])
+                                return
+                        }
+                        if r.Method == http.MethodDelete {
+                                if !need("owner") {
+                                        writeJSONError(w, http.StatusForbidden, "role_required:owner")
+                                        return
+                                }
+                                s.customerDelete(w, r, seg[1])
                                 return
                         }
                         writeJSONError(w, http.StatusNotFound, "not_found")

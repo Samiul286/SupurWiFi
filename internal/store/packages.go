@@ -565,6 +565,50 @@ func (s *Store) AddBatchCost(batch *Batch, amountMinor int, category, note strin
         return entryID, nil
 }
 
+// DeleteBatch soft-deletes a batch and all of its vouchers inside one transaction.
+// It returns the deleted voucher IDs so the caller can close any active sessions.
+func (s *Store) DeleteBatch(id int) ([]string, error) {
+        tx, err := s.Core.Begin()
+        if err != nil {
+                return nil, err
+        }
+        defer tx.Rollback()
+        var exists int
+        if err := tx.QueryRow(`select 1 from voucher_batch where id = ? and deleted = 0`, id).Scan(&exists); err != nil {
+                if errors.Is(err, sql.ErrNoRows) {
+                        return nil, ErrNotFound
+                }
+                return nil, err
+        }
+        rows, err := tx.Query(`select id from voucher where batch_id = ? and deleted = 0`, id)
+        if err != nil {
+                return nil, err
+        }
+        var voucherIDs []string
+        for rows.Next() {
+                var vid string
+                if err := rows.Scan(&vid); err != nil {
+                        rows.Close()
+                        return nil, err
+                }
+                voucherIDs = append(voucherIDs, vid)
+        }
+        rows.Close()
+        if err := rows.Err(); err != nil {
+                return nil, err
+        }
+        if _, err := tx.Exec(`update voucher set deleted = 1, status = 'revoked' where batch_id = ? and deleted = 0`, id); err != nil {
+                return nil, err
+        }
+        if _, err := tx.Exec(`update voucher_batch set deleted = 1, active = 0 where id = ? and deleted = 0`, id); err != nil {
+                return nil, err
+        }
+        if err := tx.Commit(); err != nil {
+                return nil, err
+        }
+        return voucherIDs, nil
+}
+
 // GetDesigns returns saved card designs keyed by package ("" = default).
 func (s *Store) GetDesigns() (map[string]map[string]any, error) {
         rows, err := s.Core.Query(`select package_id, design_json from card_design`)

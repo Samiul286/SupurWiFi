@@ -235,6 +235,40 @@ func (s *Server) batchArchive(w http.ResponseWriter, r *http.Request, idStr stri
         writeJSON(w, http.StatusOK, map[string]any{"applied": true, "saved": true})
 }
 
+func (s *Server) batchDelete(w http.ResponseWriter, r *http.Request, idStr string) {
+        id, err := strconv.Atoi(idStr)
+        if err != nil || id <= 0 {
+                writeJSONError(w, http.StatusBadRequest, "invalid_input")
+                return
+        }
+        voucherIDs, err := s.Engine.Store.DeleteBatch(id)
+        if err != nil {
+                if err == store.ErrNotFound {
+                        writeJSONError(w, http.StatusNotFound, "batch_not_found")
+                        return
+                }
+                writeJSONError(w, http.StatusInternalServerError, "backend_unavailable")
+                return
+        }
+        closed := 0
+        if len(voucherIDs) > 0 {
+                vset := make(map[string]bool, len(voucherIDs))
+                for _, vid := range voucherIDs {
+                        vset[vid] = true
+                }
+                now := s.Engine.Now()
+                if active, err := s.Engine.Store.ActiveSessions(); err == nil {
+                        for _, sess := range active {
+                                if sess.PrincipalKind == "voucher" && vset[sess.PrincipalID] {
+                                        s.Engine.CloseSession(sess, "revoked", now)
+                                        closed++
+                                }
+                        }
+                }
+        }
+        writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "saved": true, "closed_sessions": closed})
+}
+
 func (s *Server) batchCost(w http.ResponseWriter, r *http.Request, idStr string) {
         id, _ := strconv.Atoi(idStr)
         var body struct {
@@ -485,6 +519,28 @@ func (s *Server) customerUpdate(w http.ResponseWriter, r *http.Request, id strin
         }
         s.Engine.Recheck()
         writeJSON(w, http.StatusOK, map[string]any{"applied": true, "result": map[string]string{"id": id}, "saved": true})
+}
+
+func (s *Server) customerDelete(w http.ResponseWriter, r *http.Request, id string) {
+        if err := s.Engine.Store.DeleteCustomer(id); err != nil {
+                if err == store.ErrNotFound {
+                        writeJSONError(w, http.StatusNotFound, "customer_not_found")
+                        return
+                }
+                writeJSONError(w, http.StatusInternalServerError, "backend_unavailable")
+                return
+        }
+        closed := 0
+        now := s.Engine.Now()
+        if active, err := s.Engine.Store.ActiveSessions(); err == nil {
+                for _, sess := range active {
+                        if sess.PrincipalKind == "customer" && sess.PrincipalID == id {
+                                s.Engine.CloseSession(sess, "revoked", now)
+                                closed++
+                        }
+                }
+        }
+        writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "saved": true, "closed_sessions": closed})
 }
 
 func (s *Server) grantCreate(w http.ResponseWriter, r *http.Request, customerID string) {

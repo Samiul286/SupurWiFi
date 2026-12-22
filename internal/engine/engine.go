@@ -165,9 +165,9 @@ func (e *Engine) Stop() {
         }
 }
 
-// tickLoop runs the 10 s accounting/reconcile cadence.
+// tickLoop runs the 3 s accounting/live-speed/reconcile cadence.
 func (e *Engine) tickLoop() {
-        t := time.NewTicker(10 * time.Second)
+        t := time.NewTicker(3 * time.Second)
         defer t.Stop()
         for {
                 select {

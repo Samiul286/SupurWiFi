@@ -80,6 +80,32 @@ func (s *Store) UpdateCustomer(id string, c *Customer, newPasswordHash string) e
         return err
 }
 
+// DeleteCustomer soft-deletes a subscriber, its grants, and deactivates its bound devices.
+func (s *Store) DeleteCustomer(id string) error {
+        tx, err := s.Core.Begin()
+        if err != nil {
+                return err
+        }
+        defer tx.Rollback()
+        var exists int
+        if err := tx.QueryRow(`select 1 from customer_account where id = ? and deleted = 0`, id).Scan(&exists); err != nil {
+                if errors.Is(err, sql.ErrNoRows) {
+                        return ErrNotFound
+                }
+                return err
+        }
+        if _, err := tx.Exec(`update quota_grant set deleted = 1, active = 0, rev = rev + 1 where customer_id = ? and deleted = 0`, id); err != nil {
+                return err
+        }
+        if _, err := tx.Exec(`update access_device set active = 0, binding_code = null, rev = rev + 1 where customer_id = ? and active = 1`, id); err != nil {
+                return err
+        }
+        if _, err := tx.Exec(`update customer_account set deleted = 1, active = 0, rev = rev + 1 where id = ? and deleted = 0`, id); err != nil {
+                return err
+        }
+        return tx.Commit()
+}
+
 func scheduleOrNull(s string) any {
         if s == "" {
                 return "null"
