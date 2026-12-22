@@ -171,6 +171,34 @@ func (s *Server) apiDispatch(w http.ResponseWriter, r *http.Request) {
                         return
                 }
                 http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+        case "/network/wan":
+                if !need("owner") {
+                        writeJSONError(w, http.StatusForbidden, "role_required:owner")
+                        return
+                }
+                if r.Method == http.MethodGet {
+                        s.wanGet(w, r)
+                        return
+                }
+                if r.Method == http.MethodPut {
+                        s.wanPut(w, r)
+                        return
+                }
+                http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+        case "/network/wireless":
+                if !need("owner") {
+                        writeJSONError(w, http.StatusForbidden, "role_required:owner")
+                        return
+                }
+                if r.Method == http.MethodGet {
+                        s.wirelessGet(w, r)
+                        return
+                }
+                if r.Method == http.MethodPut {
+                        s.wirelessPut(w, r)
+                        return
+                }
+                http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
         case "/portal":
                 if r.Method == http.MethodGet {
                         s.portalGet(w, r)

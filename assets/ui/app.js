@@ -818,6 +818,8 @@ const VIEWS = {
     if (sub && MORE[sub]) return MORE[sub]();
     const links = [['portal', T('Sign-in page'), 'wifi', T('Network name and scrolling banner')], ['design', T('Card design'), 'print', T('Background, colours and logo for printing')], ['family', T('Family filter'), 'shield', T('Blocks adult sites and forces safe search')], ['bans', T('Blocked devices'), 'ban', T('Devices that can\'t join the network')], ['system', T('Router status'), 'cpu', T('Memory, storage and cloud')],
       can('owner') && ['admins', T('Admins'), 'shield', T('Who can open the dashboard')],
+      can('owner') && !fas.on && ['wan', T('Internet (WAN)'), 'bolt', T('PPPoE, DHCP or static IP internet setup')],
+      can('owner') && !fas.on && ['wireless', T('Wireless (Wi-Fi)'), 'wifi', T('2.4 GHz & 5 GHz Wi-Fi name, password and channel')],
       can('owner') && !fas.on && ['admin-macs', T('Admin devices (MAC)'), 'pc', T('Devices allowed to open SSH, LuCI and this dashboard')]].filter(Boolean);
     return {
       title: T('Settings'), back: 'home',
@@ -2214,6 +2216,117 @@ const MORE = {
           });
         })),
         h('p', { class: 'hint' }, T('Changes apply right away and are saved in /etc/bago/node.json. For safety, you can\'t remove the last MAC or this device.')),
+      ],
+    };
+  },
+  async wan() {
+    if (!can('owner')) throw new Error('role_required:owner');
+    if (fas.on) return { title: T('Internet (WAN)'), back: 'settings', body: [h('div', { class: 'card' }, T('This can only be done on the router itself (local mode)'))] };
+    const data = await call('GET', '/network/wan');
+    const cfg = data.config || {};
+    const st = data.status || {};
+    let proto = cfg.proto || 'dhcp';
+    const userIn = h('input', { dir: 'ltr', autocapitalize: 'none', spellcheck: 'false', value: cfg.username || '', placeholder: 'isp-username' });
+    const passIn = h('input', { type: 'password', dir: 'ltr', autocomplete: 'new-password', placeholder: cfg.has_password ? T('Leave empty to keep current password') : '' });
+    const ipIn = h('input', { dir: 'ltr', value: cfg.ipaddr || '', placeholder: '192.168.0.2' });
+    const maskIn = h('input', { dir: 'ltr', value: cfg.netmask || '255.255.255.0', placeholder: '255.255.255.0' });
+    const gwIn = h('input', { dir: 'ltr', value: cfg.gateway || '', placeholder: '192.168.0.1' });
+    const dnsIn = h('input', { dir: 'ltr', value: cfg.dns || '', placeholder: '1.1.1.1 8.8.8.8' });
+    const pppoeBox = h('div', { class: 'group' }, field(T('PPPoE username'), userIn), field(T('PPPoE password'), passIn));
+    const staticBox = h('div', { class: 'group' },
+      field(T('IP address'), ipIn),
+      field(T('Netmask'), maskIn),
+      field(T('Gateway'), gwIn),
+      field(T('DNS servers'), dnsIn, T('Optional, separate with spaces')));
+    const syncBoxes = () => {
+      pppoeBox.hidden = proto !== 'pppoe';
+      staticBox.hidden = proto !== 'static';
+    };
+    syncBoxes();
+    const err = errBox();
+    const protoPick = options([['dhcp', T('DHCP (Auto)')], ['pppoe', 'PPPoE'], ['static', T('Static IP')]], proto, (v) => { proto = v; syncBoxes(); });
+    return {
+      title: T('Internet (WAN)'),
+      sub: st.up ? T('Connected') + (st.l3_device ? ' · ' + st.l3_device : '') : T('Disconnected'),
+      back: 'settings',
+      body: [
+        h('div', { class: 'list' },
+          row(T('Status'), h('span', { class: 'pill ' + (st.up ? 'ok' : 'bad') }, st.up ? T('Connected') : T('Disconnected'))),
+          row(T('Interface'), h('span', { class: 'mono ltr' }, st.l3_device || cfg.device || '—')),
+          row(T('IPv4 address'), h('span', { class: 'mono ltr' }, st.ipv4 || '—')),
+          row(T('Uptime'), st.uptime ? dur(st.uptime) : '—')),
+        data.mock && h('p', { class: 'hint' }, T('Demo mode: changes are simulated locally and not sent to OpenWrt.')),
+        h('div', { class: 'form' },
+          field(T('Connection type'), protoPick),
+          pppoeBox,
+          staticBox,
+          err),
+        h('p', { class: 'hint' }, T('Saving reloads the WAN connection. LAN (192.168.1.1) and this dashboard (10.0.0.2) stay reachable.')),
+      ],
+      bar: [btn(T('Save & Apply'), async () => {
+        err.textContent = '';
+        try {
+          await call('PUT', '/network/wan', {
+            proto, username: userIn.value.trim(), password: passIn.value,
+            ipaddr: ipIn.value.trim(), netmask: maskIn.value.trim(), gateway: gwIn.value.trim(), dns: dnsIn.value.trim(),
+          });
+          toast(T('Saved — reconnecting internet'));
+          setTimeout(() => { if (location.hash === '#settings/wan') render(); }, 1500);
+        } catch (e) { err.textContent = msg(e); }
+      }, '', 'check')],
+    };
+  },
+  async wireless() {
+    if (!can('owner')) throw new Error('role_required:owner');
+    if (fas.on) return { title: T('Wireless (Wi-Fi)'), back: 'settings', body: [h('div', { class: 'card' }, T('This can only be done on the router itself (local mode)'))] };
+    const data = await call('GET', '/network/wireless');
+    const radios = data.radios || [];
+    const cards = radios.map((rd) => {
+      let enabled = !!rd.enabled;
+      let enc = rd.encryption === 'psk2' ? 'psk2' : 'none';
+      const ssidIn = h('input', { dir: 'ltr', value: rd.ssid || '', placeholder: 'SuperWiFi' });
+      const keyIn = h('input', { type: 'password', dir: 'ltr', autocomplete: 'new-password', placeholder: rd.has_key ? T('Leave empty to keep current password') : T('At least 8 characters') });
+      const countryIn = h('input', { dir: 'ltr', maxlength: 2, value: rd.country || '', placeholder: 'BD' });
+      const chIn = h('input', { dir: 'ltr', value: rd.channel || 'auto', placeholder: 'auto' });
+      const keyWrap = field(T('Wi-Fi password (WPA2)'), keyIn);
+      keyWrap.hidden = enc !== 'psk2';
+      const encPick = options([['none', T('Open (No password)')], ['psk2', 'WPA2-PSK']], enc, (v) => {
+        enc = v;
+        keyWrap.hidden = v !== 'psk2';
+      });
+      const err = errBox();
+      const bandLbl = rd.band === '5g' ? '5 GHz' : rd.band === '2g' ? '2.4 GHz' : (rd.band || rd.radio);
+      return h('section', { class: 'card form' },
+        h('div', { class: 'row2' },
+          h('b', {}, bandLbl + ' · ' + rd.radio),
+          h('span', { class: 'pill ' + (rd.up ? 'ok' : rd.enabled ? 'warn' : '') }, rd.up ? T('On') : rd.enabled ? T('Starting') : T('Off'))),
+        switchRow(T('Enable Wi-Fi'), rd.iface || rd.radio, enabled, (v) => { enabled = v; }),
+        field(T('Wi-Fi name (SSID)'), ssidIn),
+        field(T('Security'), encPick, T('Keep Open for automatic captive portal sign-in')),
+        keyWrap,
+        h('div', { class: 'grid2' }, field(T('Country code'), countryIn, 'BD / US'), field(T('Channel'), chIn, 'auto / 1 / 36')),
+        err,
+        h('div', { class: 'acts' }, btn(T('Save & Apply'), async () => {
+          err.textContent = '';
+          try {
+            await call('PUT', '/network/wireless', {
+              radio: rd.radio, iface: rd.iface, enabled,
+              ssid: ssidIn.value.trim(), encryption: enc, key: keyIn.value,
+              country: countryIn.value.trim().toUpperCase(), channel: chIn.value.trim(),
+            });
+            toast(T('Saved — reloading Wi-Fi'));
+            setTimeout(() => { if (location.hash === '#settings/wireless') render(); }, 1500);
+          } catch (e) { err.textContent = msg(e); }
+        }, '', 'check')));
+    });
+    return {
+      title: T('Wireless (Wi-Fi)'),
+      sub: radios.length ? radios.length + ' ' + T('radios') : T('No Wi-Fi radios found'),
+      back: 'settings',
+      body: [
+        data.mock && h('p', { class: 'hint' }, T('Demo mode: changes are simulated locally and not sent to OpenWrt.')),
+        ...(cards.length ? cards : [h('div', { class: 'card' }, empty('wifi', T('No Wi-Fi radios found'), T('Check OpenWrt wireless config in LuCI')))]),
+        h('p', { class: 'hint' }, T('Note: phones connected to this Wi-Fi may disconnect briefly while Wi-Fi reloads.')),
       ],
     };
   },
