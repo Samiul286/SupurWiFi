@@ -578,10 +578,12 @@ type sessionJSON struct {
         DeviceMAC     string `json:"device_mac"`
         DeviceIP      string `json:"device_ip"`
         Status        string `json:"status"`
-        DownloadBps   int    `json:"download_bps"`
-        UploadBps     int    `json:"upload_bps"`
-        UploadBytes   int64  `json:"upload_bytes"`
-        DownloadBytes int64  `json:"download_bytes"`
+        DownloadBps     int    `json:"download_bps"`
+        UploadBps       int    `json:"upload_bps"`
+        LiveDownloadBps int    `json:"live_download_bps"`
+        LiveUploadBps   int    `json:"live_upload_bps"`
+        UploadBytes     int64  `json:"upload_bytes"`
+        DownloadBytes   int64  `json:"download_bytes"`
         StartedAt     string `json:"started_at"`
         LastSeenAt    string `json:"last_seen_at"`
         RevisitAt     string `json:"revisit_at"`
@@ -600,9 +602,11 @@ func (s *Server) sessionsList(w http.ResponseWriter, r *http.Request) {
         now := s.Engine.Now()
         out := []sessionJSON{}
         for _, sess := range sessions {
+                liveDown, liveUp := s.Engine.LiveSpeed(sess.ID)
                 j := sessionJSON{ID: sess.ID, Kind: sess.PrincipalKind, PrincipalID: sess.PrincipalID,
                         PackageID: sess.PackageID, DeviceMAC: sess.DeviceMAC, DeviceIP: sess.DeviceIP,
                         Status: "active", DownloadBps: sess.DownloadBps, UploadBps: sess.UploadBps,
+                        LiveDownloadBps: liveDown, LiveUploadBps: liveUp,
                         UploadBytes: sess.UploadBytes, DownloadBytes: sess.DownloadBytes,
                         StartedAt:   sess.StartedAt.UTC().Format(time.RFC3339Nano),
                         LastSeenAt:  sess.LastSeenAt.UTC().Format(time.RFC3339Nano),

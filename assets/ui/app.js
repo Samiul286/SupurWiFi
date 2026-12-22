@@ -165,6 +165,26 @@ function size(n) {
   return n ? n + T(' bytes') : '0';
 }
 const speed = (bps) => trim(Number(bps) / 1e6) + ' ' + T('Mbps');
+const liveSpeed = (bps) => {
+  const n = Math.max(0, Number(bps || 0));
+  if (n >= 1e6) return trim(n / 1e6) + ' ' + T('Mbps');
+  if (n >= 1e3) return Math.round(n / 1e3) + ' Kbps';
+  return n > 0 ? Math.round(n) + ' bps' : '0 Kbps';
+};
+let onlineTimer = null;
+function scheduleOnlineRefresh() {
+  clearTimeout(onlineTimer);
+  const hash = location.hash || '';
+  if (hash === '#online' || hash.startsWith('#online/')) {
+    onlineTimer = setTimeout(() => {
+      if (!document.hidden && ((location.hash || '') === '#online' || (location.hash || '').startsWith('#online/'))) {
+        render();
+      } else {
+        scheduleOnlineRefresh();
+      }
+    }, 10000);
+  }
+}
 const cur = () => ({ BDT: T('BDT'), EGP: T('EGP'), SAR: T('SAR'), USD: T('USD') })[entity.currency] || entity.currency || '';
 const money = (m) => (Number(m || 0) ? trim(Number(m) / 100) + ' ' + cur() : T('Free'));
 // Amounts in the finance views: zero is 0, not «free».
@@ -744,10 +764,11 @@ const VIEWS = {
   },
 
   async online(id) {
-    if (id) return sessionPage(id);
+    if (id) { scheduleOnlineRefresh(); return sessionPage(id); }
     const list = await call('GET', '/sessions');
-    list.sort((a, b) => b.download_bps - a.download_bps);
+    list.sort((a, b) => Number(b.live_download_bps || 0) - Number(a.live_download_bps || 0));
     cache.sessions = Object.fromEntries(list.map((s) => [s.id, s]));
+    scheduleOnlineRefresh();
     return {
       title: T('Online now::2'), sub: list.length ? devices(list.length) : T('Nobody'),
       action: h('button', { class: 'iconbtn', type: 'button', 'aria-label': T('Refresh'), onclick: render }, icon('sync', 20)),
@@ -758,8 +779,8 @@ const VIEWS = {
           s.device_ip ? h('span', { class: 'rc-sub-ip mono' }, s.device_ip) : null),
         status: h('span', { class: 'rc-st ' + (s.unlimited ? 'new' : s.remaining_bytes > 0 ? 'live' : 'done') }, s.unlimited ? T('Unlimited::2') : T('left ') + size(s.remaining_bytes)),
         stats: [
-          ['↓ ' + speed(s.download_bps), T('Down'), 'down'],
-          ['↑ ' + speed(s.upload_bps), T('Up'), 'up'],
+          ['↓ ' + liveSpeed(s.live_download_bps), T('Down'), 'down'],
+          ['↑ ' + liveSpeed(s.live_upload_bps), T('Up'), 'up'],
           [size(Number(s.download_bytes || 0) + Number(s.upload_bytes || 0)), T('Usage')],
         ] })))
         : h('div', { class: 'card' }, empty('wifi', T('Nobody is online'), T('As soon as someone signs in with a card or account, they\'ll show up here')))],
@@ -1723,10 +1744,11 @@ async function sessionPage(id) {
       dhero({ ic: s.kind === 'voucher' ? 'card' : 'users', kicker: T('Online now'), live: true, title: s.name || s.device_mac, sub: (s.kind === 'voucher' ? T('Signed in with a card') : T('subscriber')) + T(' · signed in ') + ago(s.started_at),
         status: heroPill(s.unlimited ? T('Unlimited::2') : T('left ') + size(s.remaining_bytes)),
         m: s.unlimited ? null : meter(usedNow, usedNow + s.remaining_bytes, { label: T('This session\'s usage of the balance'), light: true }),
-        stats: [[speed(s.download_bps), T('Downloading now')], [speed(s.upload_bps), T('Uploading now')], [size(usedNow), T('used')]] }),
+        stats: [[liveSpeed(s.live_download_bps), T('Downloading now')], [liveSpeed(s.live_upload_bps), T('Uploading now')], [size(usedNow), T('used')]] }),
       sec(T('Device'), 'phone', null, h('div', { class: 'crows' }, copyRow('wifi', T('Device address (MAC)'), s.device_mac), copyRow('cpu', T('IP address'), s.device_ip))),
       sec(T('Session'), 'clock', s.kind === 'customer' && h('a', { class: 'dsec-link', href: '#subs/' + s.principal_id }, T('Subscriber page')),
         specs(spec('clock', T('Signed in'), ago(s.started_at)), spec('alert', T('Ends::2'), s.deadline ? T('in ') + left(s.deadline) : T('with the balance')),
+          spec('bolt', T('Speed'), speed(s.download_bps) + ' / ' + speed(s.upload_bps)),
           spec('down', T('Downloaded'), size(s.download_bytes)), spec('up', T('Uploaded'), size(s.upload_bytes)))),
       op && dangerZone(
         btn(T('Disconnect now'), () => act(() => call('POST', '/sessions/' + s.id + '/kick', {}), T('Disconnected'), 'online'), 'plain', 'out'),

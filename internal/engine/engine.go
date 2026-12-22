@@ -31,9 +31,12 @@ type Engine struct {
         entity *store.Entity
 
         // flash-friendly RAM accounting, flushed every flush_seconds
-        ramSess map[string][2]int64 // session id → {down, up} unflushed
-        ramDown map[string]uint64   // last kernel counter snapshot (per IP)
-        ramUp   map[string]uint64
+        ramSess     map[string][2]int64 // session id → {down, up} unflushed
+        ramDown     map[string]uint64   // last kernel counter snapshot (per IP)
+        ramUp       map[string]uint64
+        liveDownBps map[string]int
+        liveUpBps   map[string]int
+        lastTickAt  time.Time
 
         lastFlush time.Time
 
@@ -67,6 +70,8 @@ func New(st *store.Store, plat kernel.Platform, cfg *config.NodeConfig, lg *log.
                 ramSess:          map[string][2]int64{},
                 ramDown:          map[string]uint64{},
                 ramUp:            map[string]uint64{},
+                liveDownBps:      map[string]int{},
+                liveUpBps:        map[string]int{},
                 limiter:          map[string][]time.Time{},
                 accountViews:     map[string]accountView{},
                 accountLoggedOut: map[string]bool{},
@@ -204,7 +209,17 @@ func (e *Engine) Tick() {
         if err != nil {
                 return
         }
+        e.mu.Lock()
+        elapsed := 0.0
+        if !e.lastTickAt.IsZero() {
+                elapsed = now.Sub(e.lastTickAt).Seconds()
+        }
+        e.lastTickAt = now
+        e.mu.Unlock()
+
+        activeSet := make(map[string]bool, len(sessions))
         for _, sess := range sessions {
+                activeSet[sess.ID] = true
                 ip := sess.DeviceIP
                 var d, u uint64
                 if ip != "" {
@@ -225,6 +240,20 @@ func (e *Engine) Tick() {
                                 e.ramUp[ip] = curU
                         }
                 }
+                if elapsed > 0 {
+                        dBps := int(float64(d) * 8 / elapsed)
+                        uBps := int(float64(u) * 8 / elapsed)
+                        e.mu.Lock()
+                        if e.liveDownBps == nil {
+                                e.liveDownBps = map[string]int{}
+                        }
+                        if e.liveUpBps == nil {
+                                e.liveUpBps = map[string]int{}
+                        }
+                        e.liveDownBps[sess.ID] = dBps
+                        e.liveUpBps[sess.ID] = uBps
+                        e.mu.Unlock()
+                }
                 if d > 0 || u > 0 {
                         e.addRAM(sess.ID, int64(d), int64(u))
                 }
@@ -243,6 +272,25 @@ func (e *Engine) Tick() {
                         e.Log.Printf("gate refresh failed for %s: %v", ip, err)
                 }
         }
+        e.mu.Lock()
+        for id := range e.liveDownBps {
+                if !activeSet[id] {
+                        delete(e.liveDownBps, id)
+                }
+        }
+        for id := range e.liveUpBps {
+                if !activeSet[id] {
+                        delete(e.liveUpBps, id)
+                }
+        }
+        e.mu.Unlock()
+}
+
+// LiveSpeed returns the latest measured download/upload throughput (bps) for a session.
+func (e *Engine) LiveSpeed(sessionID string) (downBps, upBps int) {
+        e.mu.Lock()
+        defer e.mu.Unlock()
+        return e.liveDownBps[sessionID], e.liveUpBps[sessionID]
 }
 
 func (e *Engine) addRAM(sessionID string, down, up int64) {
