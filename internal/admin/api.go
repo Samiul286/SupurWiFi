@@ -157,6 +157,20 @@ func (s *Server) apiDispatch(w http.ResponseWriter, r *http.Request) {
                         return
                 }
                 s.adminCreate(w, r)
+        case "/admin-macs":
+                if !need("owner") {
+                        writeJSONError(w, http.StatusForbidden, "role_required:owner")
+                        return
+                }
+                if r.Method == http.MethodGet {
+                        s.adminMACsGet(w, r)
+                        return
+                }
+                if r.Method == http.MethodPost {
+                        s.adminMACsAdd(w, r)
+                        return
+                }
+                http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
         case "/portal":
                 if r.Method == http.MethodGet {
                         s.portalGet(w, r)
@@ -344,19 +358,11 @@ func (s *Server) apiSubroute(w http.ResponseWriter, r *http.Request, need func(s
                         return
                 }
         case "admin-macs":
-                if !need("owner") {
-                        writeJSONError(w, http.StatusForbidden, "role_required:owner")
-                        return
-                }
-                if len(seg) == 1 && r.Method == http.MethodGet {
-                        s.adminMACsGet(w, r)
-                        return
-                }
-                if len(seg) == 1 && r.Method == http.MethodPost {
-                        s.adminMACsAdd(w, r)
-                        return
-                }
                 if len(seg) == 2 && r.Method == http.MethodDelete {
+                        if !need("owner") {
+                                writeJSONError(w, http.StatusForbidden, "role_required:owner")
+                                return
+                        }
                         s.adminMACsDelete(w, r, seg[1])
                         return
                 }

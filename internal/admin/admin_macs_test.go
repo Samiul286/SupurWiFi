@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"bago/internal/config"
 	"bago/internal/engine"
@@ -30,16 +31,48 @@ func TestAdminMACsLifecycleAndGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
+	ownerID, err := st.CreateAdmin("owner", "$2a$04$dummyhashdummyhashdummyhashdummyhashdummyhashdummyha", "owner", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := store.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, csrf, err := st.CreateAdminSession(tok, ownerID, "127.0.0.1", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
 	plat := kernel.For("mock", "br-lan", "192.168.1.1/24", cfg.Network.AdminMACs, nil, false, 8080)
 	eng := engine.New(st, plat, cfg, nil)
 	eng.SetConfigPath(cfgPath)
 	srv := NewServer(cfg, eng)
+	handler := srv.Handler()
 
-	// GET returns initial list and current loopback mock MAC
-	req := httptest.NewRequest(http.MethodGet, "/admin/api/v1/admin-macs", nil)
-	req.RemoteAddr = "127.0.0.1:50000"
-	rec := httptest.NewRecorder()
-	srv.adminMACsGet(rec, req)
+	doReq := func(method, target, body, remote string) *httptest.ResponseRecorder {
+		var r *http.Request
+		if body != "" {
+			r = httptest.NewRequest(method, target, bytes.NewBufferString(body))
+			r.Header.Set("Content-Type", "application/json")
+		} else {
+			r = httptest.NewRequest(method, target, nil)
+			if method != http.MethodGet {
+				r.Header.Set("Content-Type", "application/json")
+			}
+		}
+		if method != http.MethodGet {
+			r.Header.Set("X-CSRF-Token", csrf)
+		}
+		r.Host = "10.0.0.2"
+		r.RemoteAddr = remote
+		r.AddCookie(&http.Cookie{Name: "bago_admin", Value: tok})
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, r)
+		return rec
+	}
+
+	// GET through full HTTP dispatcher returns initial list and current loopback mock MAC
+	rec := doReq(http.MethodGet, "/admin/api/v1/admin-macs", "", "127.0.0.1:50000")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -55,17 +88,13 @@ func TestAdminMACsLifecycleAndGuards(t *testing.T) {
 	}
 
 	// POST invalid MAC -> 400
-	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPost, "/admin/api/v1/admin-macs", bytes.NewBufferString(`{"mac":"not-a-mac"}`))
-	srv.adminMACsAdd(rec, req)
+	rec = doReq(http.MethodPost, "/admin/api/v1/admin-macs", `{"mac":"not-a-mac"}`, "127.0.0.1:50000")
 	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for invalid MAC, got %d", rec.Code)
+		t.Fatalf("expected 400 for invalid MAC, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// POST valid MAC with dashes + uppercase -> normalized and saved
-	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPost, "/admin/api/v1/admin-macs", bytes.NewBufferString(`{"mac":"AA-BB-CC-DD-EE-02"}`))
-	srv.adminMACsAdd(rec, req)
+	rec = doReq(http.MethodPost, "/admin/api/v1/admin-macs", `{"mac":"AA-BB-CC-DD-EE-02"}`, "127.0.0.1:50000")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("POST status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -79,28 +108,19 @@ func TestAdminMACsLifecycleAndGuards(t *testing.T) {
 	}
 
 	// DELETE current device -> blocked
-	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodDelete, "/admin/api/v1/admin-macs/02:00:7f:00:00:01", nil)
-	req.RemoteAddr = "127.0.0.1:50000"
-	srv.adminMACsDelete(rec, req, "02:00:7f:00:00:01")
+	rec = doReq(http.MethodDelete, "/admin/api/v1/admin-macs/02:00:7f:00:00:01", "", "127.0.0.1:50000")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 removing current device, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// DELETE other device -> succeeds
-	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodDelete, "/admin/api/v1/admin-macs/aa:bb:cc:dd:ee:02", nil)
-	req.RemoteAddr = "127.0.0.1:50000"
-	srv.adminMACsDelete(rec, req, "aa:bb:cc:dd:ee:02")
+	// DELETE other device (URL-encoded colons like browser) -> succeeds
+	rec = doReq(http.MethodDelete, "/admin/api/v1/admin-macs/aa%3Abb%3Acc%3Add%3Aee%3A02", "", "127.0.0.1:50000")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("DELETE other MAC failed %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// DELETE last remaining MAC -> blocked (even from another IP)
-	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodDelete, "/admin/api/v1/admin-macs/02:00:7f:00:00:01", nil)
-	req.RemoteAddr = "192.168.1.99:50000"
-	srv.adminMACsDelete(rec, req, "02:00:7f:00:00:01")
+	rec = doReq(http.MethodDelete, "/admin/api/v1/admin-macs/02:00:7f:00:00:01", "", "192.168.1.99:50000")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 removing last MAC, got %d: %s", rec.Code, rec.Body.String())
 	}
