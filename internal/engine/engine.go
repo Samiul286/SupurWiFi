@@ -208,10 +208,22 @@ func (e *Engine) Tick() {
                 ip := sess.DeviceIP
                 var d, u uint64
                 if ip != "" {
-                        d = down[ip] - e.ramDown[ip]
-                        u = up[ip] - e.ramUp[ip]
-                        e.ramDown[ip] = down[ip]
-                        e.ramUp[ip] = up[ip]
+                        if curD, ok := down[ip]; ok {
+                                if curD >= e.ramDown[ip] {
+                                        d = curD - e.ramDown[ip]
+                                } else {
+                                        d = curD
+                                }
+                                e.ramDown[ip] = curD
+                        }
+                        if curU, ok := up[ip]; ok {
+                                if curU >= e.ramUp[ip] {
+                                        u = curU - e.ramUp[ip]
+                                } else {
+                                        u = curU
+                                }
+                                e.ramUp[ip] = curU
+                        }
                 }
                 if d > 0 || u > 0 {
                         e.addRAM(sess.ID, int64(d), int64(u))

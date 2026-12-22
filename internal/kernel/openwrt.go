@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // openwrtPlatform drives the real router: nftables + HTB/IFB via tc.
@@ -22,6 +23,8 @@ type openwrtPlatform struct {
 	allowMACs    []string
 	manageRoot   bool
 	portalPort   int
+	mu           sync.Mutex
+	classToIP    map[string]string
 }
 
 func (o *openwrtPlatform) Profile() string {
@@ -423,10 +426,17 @@ func classHex(ip string) string {
 func (o *openwrtPlatform) Shape(ctx context.Context, ip string, s Shaper) error {
 	major := classHex(ip)
 	type lane struct {
-		dev  string
-		rate int
+		dev   string
+		rate  int
+		match string
 	}
-	lanes := []lane{{o.lanInterface, s.UploadBps}, {o.ifbDevice(), s.DownloadBps}}
+	// On OpenWrt:
+	//   - br-lan egress is traffic sent TO the client (Download -> match ip dst)
+	//   - ifb4br-lan (mirrored from br-lan ingress) is traffic FROM the client (Upload -> match ip src)
+	lanes := []lane{
+		{o.lanInterface, s.DownloadBps, "dst"},
+		{o.ifbDevice(), s.UploadBps, "src"},
+	}
 	for _, l := range lanes {
 		class := fmt.Sprintf("1:%s", major)
 		rate := l.rate
@@ -443,49 +453,84 @@ func (o *openwrtPlatform) Shape(ctx context.Context, ip string, s Shaper) error 
 			}
 		}
 		if err := run(ctx, "tc", "filter", "replace", "dev", l.dev, "parent", "1:", "prio", "1",
-			"protocol", "ip", "u32", "ht", "800::", "match", "ip", "dst", ip+"/32", "classid", class); err != nil {
+			"protocol", "ip", "u32", "ht", "800::", "match", "ip", l.match, ip+"/32", "classid", class); err != nil {
 			return err
 		}
 	}
+	o.mu.Lock()
+	if o.classToIP == nil {
+		o.classToIP = map[string]string{}
+	}
+	o.classToIP[major] = ip
+	o.mu.Unlock()
 	return nil
 }
 
 func (o *openwrtPlatform) Unshape(ctx context.Context, ip string) error {
 	major := classHex(ip)
+	class := fmt.Sprintf("1:%s", major)
 	for _, dev := range []string{o.lanInterface, o.ifbDevice()} {
-		_ = run(ctx, "tc", "qdisc", "del", "dev", dev, "parent", "1:"+major)
+		_ = run(ctx, "tc", "qdisc", "del", "dev", dev, "parent", class)
+		_ = run(ctx, "tc", "class", "del", "dev", dev, "classid", class)
 	}
+	o.mu.Lock()
+	delete(o.classToIP, major)
+	o.mu.Unlock()
 	return nil
 }
 
-func (o *openwrtPlatform) Stats(ctx context.Context) (map[string]uint64, map[string]uint64) {
-	down, up := map[string]uint64{}, map[string]uint64{}
-	collect := func(dev string, out map[string]uint64) {
-		cmd := exec.CommandContext(ctx, "tc", "-s", "class", "show", "dev", dev)
-		raw, err := cmd.Output()
-		if err != nil {
-			return
-		}
-		var current string
-		for _, line := range strings.Split(string(raw), "\n") {
-			line = strings.TrimSpace(line)
-			if strings.HasPrefix(line, "class htb 1:") {
-				parts := strings.Fields(line)
+func parseTCClassSent(raw string, classToIP map[string]string) map[string]uint64 {
+	out := map[string]uint64{}
+	var current string
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "class htb 1:") {
+			parts := strings.Fields(line)
+			if len(parts) >= 3 {
 				current = strings.TrimPrefix(parts[2], "1:")
-			} else if strings.HasPrefix(line, "Sent") && current != "" {
-				// "Sent 123456 bytes ..."
-				if n, err := strconv.ParseUint(strings.Fields(line)[1], 10, 64); err == nil {
-					out[current] = n
+			} else {
+				current = ""
+			}
+		} else if strings.HasPrefix(line, "Sent ") && current != "" {
+			fields := strings.Fields(line)
+			if len(fields) >= 2 {
+				if n, err := strconv.ParseUint(fields[1], 10, 64); err == nil {
+					if ip, ok := classToIP[current]; ok && ip != "" {
+						out[ip] = n
+					}
 				}
 			}
 		}
 	}
-	collect(o.ifbDevice(), down)
-	collect(o.lanInterface, up)
+	return out
+}
+
+func (o *openwrtPlatform) Stats(ctx context.Context) (map[string]uint64, map[string]uint64) {
+	o.mu.Lock()
+	mapping := make(map[string]string, len(o.classToIP))
+	for k, v := range o.classToIP {
+		mapping[k] = v
+	}
+	o.mu.Unlock()
+
+	collect := func(dev string) map[string]uint64 {
+		cmd := exec.CommandContext(ctx, "tc", "-s", "class", "show", "dev", dev)
+		raw, err := cmd.Output()
+		if err != nil {
+			return map[string]uint64{}
+		}
+		return parseTCClassSent(string(raw), mapping)
+	}
+	// br-lan egress = download to clients; ifb4br-lan = upload from clients.
+	down := collect(o.lanInterface)
+	up := collect(o.ifbDevice())
 	return down, up
 }
 
 func (o *openwrtPlatform) Rebuild(ctx context.Context) error {
+	o.mu.Lock()
+	o.classToIP = map[string]string{}
+	o.mu.Unlock()
 	_ = run(ctx, "nft", "flush", "set", "inet", "superwifi", "authenticated")
 	_ = run(ctx, "nft", "flush", "set", "inet", "superwifi", "authenticated_ips")
 	return o.Setup(ctx)

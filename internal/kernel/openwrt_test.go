@@ -197,3 +197,18 @@ func TestAdminGuardInputHook(t *testing.T) {
 		t.Fatalf("expected ports 22, 443 drop on input, got:\n%s", chain)
 	}
 }
+
+func TestParseTCClassSentMapsByIP(t *testing.T) {
+	major := classHex("192.168.1.150")
+	sample := "class htb 1:" + major + " root leaf " + major + ": prio 0 rate 20Mbit ceil 20Mbit\n" +
+		" Sent 123456 bytes 98 pkt (dropped 0, overlimits 0 requeues 0)\n" +
+		"class htb 1:10 root prio 0 rate 100Mbit ceil 100Mbit\n" +
+		" Sent 999999 bytes 500 pkt\n"
+	got := parseTCClassSent(sample, map[string]string{major: "192.168.1.150"})
+	if got["192.168.1.150"] != 123456 {
+		t.Fatalf("expected 123456 bytes for 192.168.1.150, got %+v", got)
+	}
+	if len(got) != 1 {
+		t.Fatalf("expected unmapped default class 1:10 to be ignored, got %+v", got)
+	}
+}
