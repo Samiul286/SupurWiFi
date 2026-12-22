@@ -11,6 +11,7 @@ func TestNFTRuleset443DropOrdering(t *testing.T) {
 	o := &openwrtPlatform{
 		lanInterface: "br-lan",
 		lanSubnet:    "192.168.1.1/24",
+		wanInterface: "pppoe-wan",
 		adminMACs:    []string{"aa:bb:cc:dd:ee:01"},
 		allowMACs:    []string{"aa:bb:cc:dd:ee:02"},
 		portalPort:   8080,
@@ -32,11 +33,14 @@ func TestNFTRuleset443DropOrdering(t *testing.T) {
 	}
 
 	markers := []string{
-		`ether saddr @allow_macs ct mark set`,
+		`ether saddr @allow_macs ct mark set ct mark | 0x100 accept`,
+		`oifname "pppoe-wan" ct mark & 0x100 == 0x100 accept`,
 		`ether saddr . ip saddr @authenticated accept`,
 		`iifname "br-lan" meta l4proto tcp tcp dport 443 drop`,
 		`iifname "br-lan" udp dport 443 drop`,
 		`iifname "br-lan" drop`,
+		`oifname "pppoe-wan" ip daddr @authenticated_ips accept`,
+		`oifname "pppoe-wan" drop`,
 	}
 	prev := -1
 	for _, m := range markers {
@@ -97,5 +101,14 @@ func TestCaptiveDNSConfig(t *testing.T) {
 	}
 	if fam, err := os.ReadFile(famConf); err != nil || string(fam) != "server=1.1.1.3\n" {
 		t.Fatalf("family filter config was altered: %q err=%v", string(fam), err)
+	}
+}
+
+func TestParseDefaultRouteInterface(t *testing.T) {
+	sample := "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n" +
+		"br-lan\t0001A8C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n" +
+		"pppoe-wan\t00000000\t01010101\t0003\t0\t0\t0\t00000000\t0\t0\t0\n"
+	if got := parseDefaultRouteInterface(sample); got != "pppoe-wan" {
+		t.Fatalf("expected pppoe-wan, got %q", got)
 	}
 }

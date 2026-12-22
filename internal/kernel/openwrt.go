@@ -16,6 +16,7 @@ import (
 type openwrtPlatform struct {
 	lanInterface string
 	lanSubnet    string
+	wanInterface string
 	adminMACs    []string
 	allowMACs    []string
 	manageRoot   bool
@@ -102,6 +103,36 @@ func (o *openwrtPlatform) removeCaptiveDNS(ctx context.Context) {
 	}
 }
 
+// detectWAN resolves the active Layer-3 outbound WAN interface on OpenWrt
+// (e.g. pppoe-wan, eth1, eth0.2) from default route or ubus, falling back to eth1.
+func (o *openwrtPlatform) detectWAN() string {
+	if o.wanInterface != "" {
+		return o.wanInterface
+	}
+	if raw, err := os.ReadFile("/proc/net/route"); err == nil {
+		if iface := parseDefaultRouteInterface(string(raw)); iface != "" && iface != o.lanInterface {
+			return iface
+		}
+	}
+	if out, err := exec.Command("sh", "-c", `ubus call network.interface.wan status 2>/dev/null | jsonfilter -e '@.l3_device' 2>/dev/null`).Output(); err == nil {
+		if iface := strings.TrimSpace(string(out)); iface != "" && iface != o.lanInterface {
+			return iface
+		}
+	}
+	return "eth1"
+}
+
+func parseDefaultRouteInterface(routeTable string) string {
+	lines := strings.Split(routeTable, "\n")
+	for i := 1; i < len(lines); i++ {
+		fields := strings.Fields(lines[i])
+		if len(fields) >= 2 && fields[1] == "00000000" {
+			return fields[0]
+		}
+	}
+	return ""
+}
+
 // gateMark is the ct-mark bit used for bypass connections.
 const gateMark = 0x100
 
@@ -117,7 +148,7 @@ func (o *openwrtPlatform) nftRuleset() string {
 	admin := set(o.adminMACs)
 	allow := set(o.allowMACs)
 	lan := o.lanInterface
-	wan := "eth1"
+	wan := o.detectWAN()
 	port := o.portalPort
 	if port == 0 {
 		port = 8080
@@ -145,8 +176,8 @@ table inet superwifi {
  set admin_macs { type ether_addr; %[1]s }
  chain forward_guard {
   type filter hook forward priority -10; policy accept;
-  iifname "%[2]s" ether saddr @allow_macs ct mark set ct mark | %#x accept
-  oifname "%[5]s" ct mark & %#x == %#x accept
+  iifname "%[2]s" ether saddr @allow_macs ct mark set ct mark | %#[6]x accept
+  oifname "%[5]s" ct mark & %#[6]x == %#[6]x accept
   iifname "%[2]s" meta nfproto ipv6 drop
   oifname "%[2]s" meta nfproto ipv6 drop
   iifname "%[2]s" ether saddr . ip saddr @authenticated accept
