@@ -21,7 +21,7 @@ if [ -n "${SW_BASE_URL:-}" ]; then BASE=$SW_BASE_URL
 elif [ "$VERSION" = latest ]; then BASE="https://github.com/$REPO/releases/latest/download"
 else BASE="https://github.com/$REPO/releases/download/$VERSION"; fi
 
-ADMIN_IP=10.0.0.2
+ADMIN_IP=10.10.10.10
 ADMIN_HOST=admin.superwifi.lan
 CONF=/etc/bago/node.json
 SOCK=/var/run/bago/control.sock
@@ -149,7 +149,7 @@ if [ ! -f $CONF ]; then
   "control_socket": "$SOCK",
   "ntp_marker": "/var/run/bago/ntp-synced",
   "admin_listen": "$ADMIN_IP:443",
-  "admin_hosts": ["$ADMIN_IP", "$ADMIN_HOST"],
+  "admin_hosts": ["$ADMIN_IP", "10.0.0.2", "$ADMIN_HOST"],
   "network": {
     "lan_interface": "$LANDEV",
     "lan_subnet": "$LANIP/$LANMASK",
@@ -165,7 +165,7 @@ EOF
 fi
 
 # The router's own web interface (LuCI) listens on every address on port 443; keep it on the LAN
-# address only so the dashboard can use 10.0.0.2:443. The original setting is saved for --uninstall.
+# address only so the dashboard can use 10.10.10.10:443. The original setting is saved for --uninstall.
 if uci -q get uhttpd.main >/dev/null && [ ! -f /etc/bago/uhttpd.https.orig ]; then
 	LANIP_NOW=$(ubus call network.interface.lan status | jsonfilter -e '@["ipv4-address"][0].address')
 	uci -q get uhttpd.main.listen_https > /etc/bago/uhttpd.https.orig || true
